@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { Count, Rise, Tag } from '../components/bits';
@@ -6,10 +6,13 @@ import { ByteField } from '../components/ByteField';
 import { QrCode } from '../components/QrCode';
 import { Lattice } from '../components/Lattice';
 import { Nav } from '../components/Nav';
-import { Story, Shatter, ExpandingCta, JudgeChecklist } from '../components/Sections';
-import { InvoiceReceipt } from '../components/InvoiceReceipt';
+import { Story, VerifyRail } from '../components/Sections';
 import { useChainStatus, useStats } from '../lib/api';
-import { CONTRACT_DEPLOYED, DEMO_INVOICE, DEMO_SIGNATURE_HEX, ML_DSA_87_SIG_BYTES, encodeInvoiceId, explorerAddress, shortHash } from '../lib/chain';
+import { CONTRACT_DEPLOYED, DEMO_INVOICE, DEMO_SIGNATURE_HEX, LIVE_MERCHANT, encodeInvoiceId, explorerAddress, shortHash } from '../lib/chain';
+
+/** Below-fold sections, code-split out of the first paint. */
+const ShatterLazy = lazy(() => import('../components/BelowFold').then((m) => ({ default: m.Shatter })));
+const ExpandingCtaLazy = lazy(() => import('../components/BelowFold').then((m) => ({ default: m.ExpandingCta })));
 
 function Hero() {
   const ref = useRef<HTMLElement>(null);
@@ -38,8 +41,8 @@ function Hero() {
         <div className="tm-hero__artefact" data-testid="hero-artefact">
           <div className="tm-receipt-card">
             <p className="tm-receipt__head">TILLMARK · SIGNED INVOICE</p>
+            <span className="tm-hero__stamp" aria-hidden>SIGNED</span>
             <ByteField scatter={scatterV} className="tm-hero__bytes" />
-            <p className="tm-mono tm-hero__sig">sig {ML_DSA_87_SIG_BYTES.toLocaleString()} bytes · ML-DSA-87</p>
             <div className="tm-hero__qr-row">
               <QrCode value={demoUrl} size={132} />
               <div>
@@ -55,6 +58,11 @@ function Hero() {
   );
 }
 
+/**
+ * Till roll — the stats as a cash-register receipt, not a big-number grid:
+ * mono labels, tabular counts, dashed tear lines. The numbers are the same
+ * honest team test-run counts; only the composition changed.
+ */
 function Strip() {
   const { data } = useStats();
   const stats = data?.data;
@@ -62,11 +70,14 @@ function Strip() {
   const chain = useChainStatus();
   return (
     <section className="tm-strip" aria-label="Counts">
-      <div className="tm-wrap tm-strip__grid">
-        <div><p className="tm-strip__n"><Count to={stats?.paid ?? 3} /></p><p>Invoices paid <Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></p></div>
-        <div><p className="tm-strip__n"><Count to={stats?.refusals ?? 2} /></p><p>Swapped invoices refused <Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} /></p></div>
-        <div><p className="tm-strip__n"><Count to={stats?.invoices ?? 5} /></p><p>Invoices signed <Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} /></p></div>
-        <div><p className="tm-strip__n">{chain.data ? <Count to={chain.data.block} /> : '—'}</p><p>Latest Diana block {chain.data ? <Tag kind="LIVE" /> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</p></div>
+      <div className="tm-wrap">
+        <div className="tm-ledger">
+          <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 3} /></strong></div>
+          <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 2} /></strong></div>
+          <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 5} /></strong></div>
+          <div><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <Tag kind="LIVE" /> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
+          <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
+        </div>
       </div>
       <p className="tm-wrap tm-strip__note">Counts are from team test runs on Diana testnet, 29 Nov 2026 — not outside users. They are read from the recorded snapshot until the indexer is live; the snapshot file is <span className="tm-mono">public/snapshot.json</span>.</p>
     </section>
@@ -81,13 +92,44 @@ function DarkStage() {
         <Rise as="h2" className="tm-h2 tm-h2--light" text="The swap, caught on chain." />
         <p className="tm-lead tm-lead--light">Same invoice, one address changed. The contract rebuilds the message, checks it against the merchant key, and the call reverts before any transfer.</p>
         <div className="tm-stage__grid">
-          <svg viewBox="0 0 520 220" className="tm-stage__svg" aria-label="Attack path diagram: merchant signs, malware swaps the payee, chain refuses">
-            <motion.path d="M20 40 H200 L260 110 L200 180 H20" fill="none" stroke="#12805C" strokeWidth="2" pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 1.2, ease: [0.65, 0, 0.35, 1] }} />
-            <motion.path d="M260 110 H500" fill="none" stroke="#B3261E" strokeWidth="2" strokeDasharray="6 6" initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.9, delay: 0.9 }} />
-            <text x="24" y="30" fill="#FFFDF6" fontSize="13">Merchant signs</text>
-            <text x="270" y="100" fill="#FFFDF6" fontSize="13">Malware swaps payee</text>
-            <text x="330" y="150" fill="#E8B4B0" fontSize="13">Revert: signature does</text>
-            <text x="330" y="168" fill="#E8B4B0" fontSize="13">not match payee</text>
+          <svg viewBox="0 0 520 220" className="tm-stage__svg" aria-label="Attack path diagram: the signed receipt, malware swaps the payee, the tampered receipt is stamped reverted">
+            {/* Signed receipt — the real demo invoice artefact */}
+            <motion.rect x="8" y="12" width="206" height="196" rx="10" fill="#FFFDF6" stroke="#1B1815" strokeWidth="1.5"
+              pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 0.9, ease: [0.65, 0, 0.35, 1] }} />
+            <motion.g initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.5 }}>
+              <text x="24" y="38" fill="#1B1815" fontSize="11" fontWeight="700" letterSpacing="1.5">TILLMARK · SIGNED</text>
+              <line x1="24" y1="48" x2="198" y2="48" stroke="rgba(27,24,21,0.35)" strokeDasharray="3 3" />
+              <text x="24" y="72" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">payee  0x8a1f…2c3d</text>
+              <text x="24" y="96" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">amount  2.50 QOR</text>
+              <text x="24" y="120" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">order  9f86d081…</text>
+              <text x="24" y="144" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">expiry  12,941,959</text>
+            </motion.g>
+            <motion.g initial={{ opacity: 0, scale: 0.6 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: 1.0, ease: [0.16, 1, 0.3, 1] }} style={{ transformOrigin: '182px 176px' }}>
+              <circle cx="182" cy="176" r="18" fill="#0B6B4B" />
+              <path d="M174 176 l6 6 l11 -12" fill="none" stroke="#FFFDF6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </motion.g>
+            {/* Malware arrow */}
+            <motion.path d="M222 108 H290" fill="none" stroke="#E8B4B0" strokeWidth="2" pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 0.6, delay: 1.1 }} />
+            <motion.path d="M290 108 l-9 -5 v10 z" fill="#E8B4B0" initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: 1.7 }} />
+            <motion.text x="228" y="92" fill="#E8B4B0" fontSize="11" fontStyle="italic" initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: 1.2 }}>malware</motion.text>
+            {/* Tampered receipt — same body, payee rewritten, stamped REVERTED */}
+            <motion.rect x="306" y="12" width="206" height="196" rx="10" fill="#FFFDF6" stroke="#B3261E" strokeWidth="1.5"
+              pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 0.9, delay: 0.4, ease: [0.65, 0, 0.35, 1] }} />
+            <motion.g initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.9 }}>
+              <text x="322" y="38" fill="#B3261E" fontSize="11" fontWeight="700" letterSpacing="1.5">TILLMARK · TAMPERED</text>
+              <line x1="322" y1="48" x2="496" y2="48" stroke="rgba(179,38,30,0.4)" strokeDasharray="3 3" />
+              <text x="322" y="72" fill="#B3261E" fontSize="12" fontFamily="IBM Plex Mono, monospace">payee  0xdead…beef</text>
+              <text x="322" y="96" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">amount  2.50 QOR</text>
+              <text x="322" y="120" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">order  9f86d081…</text>
+              <text x="322" y="144" fill="#1B1815" fontSize="12" fontFamily="IBM Plex Mono, monospace">expiry  12,941,959</text>
+            </motion.g>
+            <motion.line x1="318" y1="68" x2="500" y2="68" stroke="#B3261E" strokeWidth="2" pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 0.4, delay: 1.4 }} />
+            <motion.g initial={{ opacity: 0, scale: 1.8 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 260, damping: 15, delay: 1.7 }} style={{ transformOrigin: '409px 168px' }}>
+              <g transform="rotate(-8 409 168)">
+                <rect x="332" y="150" width="154" height="36" rx="4" fill="rgba(179,38,30,0.08)" stroke="#B3261E" strokeWidth="2" />
+                <text x="409" y="174" textAnchor="middle" fill="#B3261E" fontSize="16" fontWeight="900" letterSpacing="3">REVERTED</text>
+              </g>
+            </motion.g>
           </svg>
           <div className="tm-terminal" data-testid="stage-terminal">
             <p><span>$</span> tillmark pay --invoice demo --tampered</p>
@@ -120,7 +162,7 @@ function ProofWall() {
     <section className="tm-proof" id="proof">
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2" text="Receipts, not promises." />
-        <p className="tm-lead">Every fragment below is a slice of the real 4,627-byte demo signature in the repo. Click one to open the verifier. The merchant key is on chain at <a className="tm-mono" href={explorerAddress(DEMO_INVOICE.merchant)} target="_blank" rel="noreferrer">{DEMO_INVOICE.merchant.slice(0, 10)}…</a>.</p>
+        <p className="tm-lead">Every fragment below is a slice of the real 4,627-byte demo signature in the repo. Click one to open the verifier. The live merchant key is on chain at <a className="tm-mono" href={explorerAddress(LIVE_MERCHANT)} target="_blank" rel="noreferrer">{LIVE_MERCHANT.slice(0, 10)}…</a>.</p>
       </div>
       {row(frags, 'a')}
       {row([...frags].reverse(), 'b')}
@@ -130,32 +172,34 @@ function ProofWall() {
 }
 
 export function Landing() {
+  // Deep links (/#proof etc.) arrive before React mounts the section, so the
+  // browser's first anchor jump finds nothing — scroll once mounted.
+  useEffect(() => {
+    if (!location.hash) return;
+    const t = setTimeout(() => document.querySelector(location.hash)?.scrollIntoView(), 150);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div className="tm-landing">
       <Nav />
       <main>
         <Hero />
-        <Strip />
+        <Suspense fallback={<div aria-hidden style={{ minHeight: 480 }} />}>
+          <ShatterLazy />
+        </Suspense>
         <Story steps={[
           ['Merchant signs', 'The merchant signs the invoice body — payee, amount, order, expiry — with the ML-DSA-87 key.'],
           ['Payer scans', 'The payer opens the link or scans the QR and sees the payee and amount first.'],
           ['Chain verifies', 'The checkout rebuilds the message and checks the signature against the merchant key on chain.'],
           ['Paid receipt', 'Only then does the transfer happen. The Paid event is the receipt.'],
         ]} />
-        <Shatter />
         <DarkStage />
         <ProofWall />
-        <section className="tm-verify" id="verify">
-          <div className="tm-wrap tm-verify__grid">
-            <div>
-              <Rise as="h2" className="tm-h2" text="Verify it in sixty seconds." />
-              <JudgeChecklist />
-              <Link className="tm-btn tm-btn--primary" to="/judges"><span>Open the judges page</span></Link>
-            </div>
-            <InvoiceReceipt body={DEMO_INVOICE} status="Unpaid" />
-          </div>
-        </section>
-        <ExpandingCta />
+        <Strip />
+        <VerifyRail body={DEMO_INVOICE} />
+        <Suspense fallback={<div aria-hidden style={{ minHeight: 320 }} />}>
+          <ExpandingCtaLazy />
+        </Suspense>
       </main>
       <footer className="tm-footer">
         <div className="tm-wrap tm-footer__grid">

@@ -1,8 +1,9 @@
 import { motion, useMotionValueEvent, useScroll, useTransform, useReducedMotion } from 'framer-motion';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Rise, SvgCheck } from './bits';
-import { Lattice } from './Lattice';
+import { Rise, TmIcon } from './bits';
+import { InvoiceReceipt } from './InvoiceReceipt';
+import type { InvoiceBody } from '../lib/chain';
 
 export function Story({ steps }: { steps: [string, string][] }) {
   const ref = useRef<HTMLElement>(null);
@@ -48,80 +49,48 @@ export function Story({ steps }: { steps: [string, string][] }) {
   );
 }
 
-/** Threat shatter: tampered invoice disperses on scroll; signed invoice holds. */
-export function Shatter() {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'center center'] });
+/**
+ * Verify rail — the one section built as a centred single column: a
+ * horizontal 4-step rail (flat Tillmark icons, dashed connector) with the
+ * demo receipt stretched full-width underneath. Deliberately unlike the
+ * hero's split grid, the story's pinned rail, the shatter's two-card
+ * compare, the dark stage's diagram+terminal and the proof wall's
+ * marquees: no other section is a centred rail + wide receipt strip.
+ */
+export function VerifyRail({ body }: { body: InvoiceBody }) {
   const still = useReducedMotion();
-  const [p, setP] = useState(0);
-  useMotionValueEvent(scrollYProgress, 'change', (v) => setP(v));
-  const cells = Array.from({ length: 24 }, (_, i) => i);
-  const k = still ? 0 : p;
-  return (
-    <section ref={ref} className="tm-shatter" id="threat">
-      <div className="tm-wrap">
-        <Rise as="h2" className="tm-h2" text="Swap one letter. Watch it break." />
-        <p className="tm-lead">Malware changes the payee address in the invoice link. The signature was made for the real payee — so the tampered invoice no longer matches, and the checkout refuses it.</p>
-        <div className="tm-shatter__grid">
-          <div className="tm-shatter__card tm-shatter__card--bad" data-dark>
-            <p className="tm-shatter__label">Tampered invoice</p>
-            <div className="tm-shatter__cells">
-              {cells.map((i) => (
-                <span key={i} style={{
-                  transform: `translate(${((i % 6) - 2.5) * k * 46}px, ${(Math.floor(i / 6) - 1.5) * k * 40}px) rotate(${(i % 2 ? 1 : -1) * k * 38}deg)`,
-                  opacity: 1 - k * 0.9,
-                }} />
-              ))}
-            </div>
-            <p className="tm-shatter__verdict">Refused on chain — signature does not match payee.</p>
-          </div>
-          <div className="tm-shatter__card tm-shatter__card--good">
-            <p className="tm-shatter__label">Signed invoice</p>
-            <div className="tm-shatter__cells tm-shatter__cells--steady">
-              {cells.map((i) => <span key={i} />)}
-            </div>
-            <p className="tm-shatter__verdict">Holds. Same bytes, same payee, same signature.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function ExpandingCta() {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start start'] });
-  const inset = useTransform(scrollYProgress, [0, 0.85], ['5%', '0%']);
-  const radius = useTransform(scrollYProgress, [0, 0.85], [40, 0]);
-  return (
-    <section ref={ref} className="tm-final">
-      <motion.div className="tm-final__card" style={{ marginInline: inset, borderRadius: radius }} data-dark>
-        <Lattice variant="accent" spacing={30} intensity={0.9} scrollFollow={false} />
-        <div className="tm-final__in">
-          <Rise as="h2" className="tm-final__h" text="Sign one invoice. Try the swap." />
-          <p>Testnet only. Testnet QOR is not money.</p>
-          <Link to="/app" className="tm-btn tm-btn--light"><span>Open the app</span></Link>
-        </div>
-      </motion.div>
-    </section>
-  );
-}
-
-export function JudgeChecklist() {
-  const items = [
-    'Open /pay for the demo invoice and read the payee, amount and merchant before paying.',
-    'Press the DEMO malware button, watch the payee change, and read the refusal reason.',
-    'Open /check and paste an invoice hash to read its receipt back.',
-    'Read the 4,627-byte signature in the repo: apps/web/src/lib/signatureFixture.json.',
+  const steps: { icon: 'invoice' | 'scan' | 'shield' | 'receipt'; title: string; text: string }[] = [
+    { icon: 'invoice', title: 'Open the demo invoice', text: 'Read the payee, amount and merchant before anything moves.' },
+    { icon: 'scan', title: 'Scan the QR', text: 'The QR carries the invoice body. The signature travels by link.' },
+    { icon: 'shield', title: 'Press DEMO malware', text: 'Watch the payee change — then read the refusal reason.' },
+    { icon: 'receipt', title: 'Read the receipt back', text: 'The Paid event is the receipt: hash, merchant, payer, amount.' },
   ];
   return (
-    <ol className="tm-checklist">
-      {items.map((text, i) => (
-        <li key={i}>
-          <SvgCheck on />
-          <span>{text}</span>
-        </li>
-      ))}
-    </ol>
+    <section className="tm-verify" id="verify">
+      <div className="tm-wrap">
+        <div className="tm-verify__head">
+          <Rise as="h2" className="tm-h2" text="Verify it in sixty seconds." />
+          <p className="tm-lead">Four moves, one minute, no wallet needed. The receipt below is the real demo invoice — the same body the QR and the signature carry.</p>
+        </div>
+        <div className="tm-verify__rail">
+          {steps.map((s, i) => (
+            <motion.div key={s.title} className="tm-verify__step"
+              initial={still ? false : { opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: i * 0.12 }}>
+              <span className="tm-verify__n" aria-hidden>{i + 1}</span>
+              <span className="tm-verify__icon"><TmIcon kind={s.icon} /></span>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </motion.div>
+          ))}
+        </div>
+        <div className="tm-verify__receipt">
+          <InvoiceReceipt body={body} status="Unpaid" />
+        </div>
+        <p className="tm-verify__cta"><Link className="tm-btn tm-btn--primary" to="/judges"><span>Open the judges page</span></Link></p>
+      </div>
+    </section>
   );
 }
