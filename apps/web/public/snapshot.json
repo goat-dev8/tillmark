@@ -1,22 +1,24 @@
 {
- "capturedAt": "2026-11-29T16:06:26Z",
+ "capturedAt": "2026-11-29T20:25:00Z",
  "invoice_hashes": [
   "0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0",
   "0x905f8c4eaf6c2fc38edbc97149b52a85bd62ce5cf02a0b3252640a4d2090058a",
   "0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1",
   "0x171291dc011b6309427841a7be6cba0d05924696106f379b31f923aad808d670",
   "0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0",
-  "0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635"
+  "0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635",
+  "0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6"
  ],
- "invoices": 6,
- "paid": 6,
+ "invoices": 7,
+ "paid": 7,
  "paid_txs": [
   "0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239",
   "0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1",
   "0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655",
   "0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db",
   "0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267",
-  "0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a"
+  "0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a",
+  "0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9"
  ],
  "refusal_txs": [
   "0x3ccc3ba8f19428b944bd7ef8e728ec730055a5a5b3597f766228a4a78f39c376",
@@ -39,5 +41,5 @@
   "0x8ca240626563a13fa6b09bb3a9240a88a1d4489b8d73fc1d5e6023a39c79df9a"
  ],
  "refusals": 18,
- "source": "Tillmark demo runs on qorechain-diana testnet, 29 Nov 2026 (docs/DEPLOY.md). Team test runs only (demo merchant + demo payer), not outside users. paid=6 genuine pays: v1 contract 0x404d346148ca754257F6c24e673afA4bd32617B9 x4 (0x7d8a79af block 10940837, 0x99b1b7ba block 10940869, 0xfb22ad17 block 10943163, 0x56059b10 block 10947271) + v2 contract 0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e x2 (0xc66d90a0 block 10954820, invoiceHash 0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0; 0xe3e6689c block 10964508, invoiceHash 0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635 = demo-002, paid live in test-loop-1 fix verification). Demo-001's live pay (0x604b6dbd block 10960770, invoiceHash 0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e) is recorded in docs/DEPLOY.md, not in paid_txs here. refusals=18 reverted/failed attack txs, every one re-checked on chain (status 0) at capture time: v1 x10 (swapped-payee x3 + one out-of-gas attempt, replay x3, expired x3) + v2 x8 (swapped-payee 0x88d1cc81 block 10954822, replay 0x6efb4003 block 10954826, expired 0xcd88f8b5 block 10954829, SHA-256 orderIdHash binding 0x9e306615 block 10954831, demo-002 tampers x4: swapped payee 0x290fd036 block 10964471, swapped payee on the paid fixture 0xa5770b45 block 10964547, tampered body 0x37854d82 block 10965631, tampered body re-run 0x8ca24062 block 10966891 \u2014 all four reverted BadMerchantSignature, 0 logs, no funds moved). Live chain counts replace this snapshot when the indexer is live."
+ "source": "Tillmark demo runs on qorechain-diana testnet, 29 Nov 2026 (docs/DEPLOY.md). Team test runs only (demo merchant + demo payer), not outside users. paid=6 genuine pays: v1 contract 0x404d346148ca754257F6c24e673afA4bd32617B9 x4 (0x7d8a79af block 10940837, 0x99b1b7ba block 10940869, 0xfb22ad17 block 10943163, 0x56059b10 block 10947271) + v2 contract 0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e x2 (0xc66d90a0 block 10954820, invoiceHash 0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0; 0xe3e6689c block 10964508, invoiceHash 0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635 = demo-002, paid live in test-loop-1 fix verification; 0x2df33274 block 10988242, invoiceHash 0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6 = demo-003, paid live via QoreX in G1 live-test, Paid event emitted, gasUsed 616658). Demo-004 (digest 0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138) is the current unpaid hero fixture. Demo-001's live pay (0x604b6dbd block 10960770, invoiceHash 0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e) is recorded in docs/DEPLOY.md, not in paid_txs here. refusals=18 reverted/failed attack txs, every one re-checked on chain (status 0) at capture time: v1 x10 (swapped-payee x3 + one out-of-gas attempt, replay x3, expired x3) + v2 x8 (swapped-payee 0x88d1cc81 block 10954822, replay 0x6efb4003 block 10954826, expired 0xcd88f8b5 block 10954829, SHA-256 orderIdHash binding 0x9e306615 block 10954831, demo-002 tampers x4: swapped payee 0x290fd036 block 10964471, swapped payee on the paid fixture 0xa5770b45 block 10964547, tampered body 0x37854d82 block 10965631, tampered body re-run 0x8ca24062 block 10966891 \u2014 all four reverted BadMerchantSignature, 0 logs, no funds moved). Live chain counts replace this snapshot when the indexer is live."
 }

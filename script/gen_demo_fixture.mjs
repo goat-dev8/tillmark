@@ -8,9 +8,10 @@
 // TillmarkCheckout.pay() verifies them. The fixture is verified on chain
 // (Checkout.verify -> valid=true, paid(digest) -> false) before it is
 // written to apps/web/src/lib/signatureFixture.json.
-// The old fixtures (demo-001, demo-002) were both paid live on 29 Nov 2026,
+// The old fixtures (demo-001, demo-002, demo-003) were all paid live on
+// 29 Nov 2026 (demo-003: tx 0x2df33274…, block 10988242, via QoreX),
 // so judges need a fresh unpaid one; a paid fixture can never demonstrate
-// a genuine pay. demo-003 is the current fixture (generated 29 Nov 2026).
+// a genuine pay. demo-004 is the current fixture (generated 29 Nov 2026).
 import { ethers } from 'ethers';
 import fs from 'fs';
 import { randomInt } from 'node:crypto';
