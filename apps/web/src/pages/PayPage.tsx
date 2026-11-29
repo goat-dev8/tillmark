@@ -97,8 +97,8 @@ export function PayPage() {
       <div className="tm-pay__grid">
         <div>
           <InvoiceReceipt body={shownBody!} status={result?.kind === 'paid' ? 'Paid' : result?.kind === 'refused' ? 'Refused' : 'Unpaid'} />
-          <p>Merchant key: {keyStatus.pending ? <>status pending — the precompile calldata lands with the contract API <Tag kind="RECORDED" /></> : keyStatus.possessionProven ? <>PoP-proven <Tag kind="LIVE" /></> : <>unknown</>}.</p>
-          <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="LIVE" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
+          <p>Merchant key: {keyStatus.pending ? <>status pending — the key-status precompile call is not wired yet <Tag kind="RECORDED" /></> : keyStatus.possessionProven ? <>PoP-proven <Tag kind="LIVE" /></> : <>unknown</>}.</p>
+          <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="RECORDED" title="Signature bytes fetched for this invoice" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
           {result && (
             <p className={`tm-notice ${result.kind === 'refused' ? 'tm-notice--bad' : ''}`} role="alert">{result.text}</p>
           )}

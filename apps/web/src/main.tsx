@@ -2,11 +2,13 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
-import '@fontsource/archivo/500.css';
-import '@fontsource/archivo/700.css';
-import '@fontsource/archivo/900.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/600.css';
+/* Latin subset only: the site is English-only, so the latin-ext, cyrillic
+ * and vietnamese subsets (and their woff fallbacks) never ship. */
+import '@fontsource/archivo/latin-500.css';
+import '@fontsource/archivo/latin-700.css';
+import '@fontsource/archivo/latin-900.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-600.css';
 import './index.css';
 import App from './App';
 

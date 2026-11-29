@@ -8,9 +8,9 @@ export function StartHere({ state }: { state: StartState }) {
   const [dismissed, setDismissed] = useState(() => localStorage.getItem('tm-starthere') === 'done');
   useEffect(() => { if (dismissed) localStorage.setItem('tm-starthere', 'done'); }, [dismissed]);
   const steps = [
-    { done: state.created, title: 'Create your first invoice', text: 'Fill in the merchant form below. No secret leaves your device.', cta: null as string | null },
-    { done: state.triedDemo, title: 'Try the DEMO swap', text: 'Open the demo invoice and press the DEMO malware button.', cta: '/pay/demo' },
-    { done: state.paid, title: 'Pay a signed invoice', text: 'Pay the demo invoice on testnet and read the Paid receipt.', cta: '/pay/demo' },
+    { done: state.created, title: 'Create your first invoice', text: 'Fill in the merchant form below. No secret leaves your device.', cta: null as { to: string; label: string } | null },
+    { done: state.triedDemo, title: 'Try the DEMO swap', text: 'Open the demo invoice and press the DEMO malware button.', cta: { to: '/pay/demo', label: 'Open demo invoice' } },
+    { done: state.paid, title: 'Verify a receipt', text: 'Open /check and read a Paid receipt back from the chain.', cta: { to: '/check', label: 'Open the verifier' } },
   ];
   const doneCount = steps.filter((s) => s.done).length;
   if (dismissed || doneCount === 3) return null;
@@ -30,7 +30,7 @@ export function StartHere({ state }: { state: StartState }) {
             <div>
               <p><strong>{i + 1}. {s.title}</strong></p>
               <p>{s.text}</p>
-              {s.cta && !s.done && <Link className="tm-btn tm-btn--sm tm-btn--primary" to={s.cta}><span>Open demo invoice</span></Link>}
+              {s.cta && !s.done && <Link className="tm-btn tm-btn--sm tm-btn--primary" to={s.cta.to}><span>{s.cta.label}</span></Link>}
             </div>
           </li>
         ))}

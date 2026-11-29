@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, buildInvoiceMessage, explorerTx, shortHash } from '../lib/chain';
 import { sha256Hex } from '../lib/chain';
@@ -10,19 +10,33 @@ export function CheckPage() {
   const [input, setInput] = useState(hash ?? '');
   const [error, setError] = useState<string | null>(null);
   const [digest, setDigest] = useState<string | null>(null);
+  const [demoDigest, setDemoDigest] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function verify(e?: React.FormEvent) {
+  useEffect(() => {
+    void sha256Hex(buildInvoiceMessage(DEMO_INVOICE)).then((d) => setDemoDigest(`0x${d}`));
+  }, []);
+
+  async function verify(e?: React.FormEvent, valueOverride?: string) {
     e?.preventDefault();
-    setError(null); setDigest(null);
-    const value = input.trim();
+    setError(null); setDigest(null); setNotFound(false);
+    const value = (valueOverride ?? input).trim().toLowerCase();
     if (!HASH_RE.test(value)) { setError('Enter a 0x transaction hash (64 hex chars).'); return; }
     setBusy(true);
     // The demo invoice's message digest is the verifiable artefact until the
-    // indexer serves real receipts.
-    const demoDigest = await sha256Hex(buildInvoiceMessage(DEMO_INVOICE));
-    setDigest(`0x${demoDigest}`);
+    // indexer serves real receipts. Only the demo digest matches.
+    const d = demoDigest ?? `0x${await sha256Hex(buildInvoiceMessage(DEMO_INVOICE))}`;
+    if (!demoDigest) setDemoDigest(d);
+    if (value === d) setDigest(d);
+    else setNotFound(true);
     setBusy(false);
+  }
+
+  function tryDemo() {
+    if (!demoDigest) return;
+    setInput(demoDigest);
+    void verify(undefined, demoDigest);
   }
 
   const isDemo = digest !== null;
@@ -36,8 +50,10 @@ export function CheckPage() {
         </label>
         <button className="tm-btn tm-btn--primary" type="submit" disabled={busy}><span>{busy ? 'Checking…' : 'Verify hash'}</span></button>
       </form>
+      <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo} disabled={!demoDigest}>Try the demo invoice digest</button> — the one hash this page can verify today.</p>
       {error && <p className="tm-notice" role="alert">{error}</p>}
-      {hash && !digest && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}
+      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash in the demo set. The indexer will serve real receipts when it is live — until then only the demo invoice digest verifies here.</p>}
+      {hash && !digest && !notFound && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}
       {isDemo && (
         <div data-testid="check-result">
           <p>Demo invoice message digest (SHA-256 of the canonical message):</p>
