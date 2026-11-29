@@ -1,6 +1,6 @@
 // Tillmark test-merchant setup on Diana (testnet only).
 // Usage: node script/setup_merchant.mjs <step>
-//   step1  verify deployer keys + create fresh merchant key file (gitignored)
+//   step1  verify deployer keys + create fresh merchant (mnemonic -> env.txt only)
 //   step2  fund merchant with 2 QOR via Cosmos MsgSend (hybrid-signed by deployer)
 //   step3  P0.4 EVM tests: no-PQ-key account pays OK; PQ account without window fails
 //   step4  open EVM window for deployer (hybrid-signed MsgOpenEVMWindow)
@@ -12,20 +12,27 @@ import fs from 'fs';
 import * as qs from '@qorechain/qoresign';
 import * as cosmos from './cosmos.mjs';
 
-const KEY_FILE = new URL('./merchant-test-key.json', import.meta.url).pathname;
 const DEPLOYER_BECH = 'qor1h8zf7qhme7k58y9z2h6kgaqsut3c6r2ge3svdz';
+const ENV_PATH = process.env.HOME + '/workspace/user/files/env.txt';
 
+function loadEnv() {
+  return fs.readFileSync(ENV_PATH, 'utf8');
+}
 function loadEnvSeed() {
-  const env = fs.readFileSync(process.env.HOME + '/workspace/user/files/env.txt', 'utf8');
-  const seed = env.split('\n').find((l) => l.startsWith('seed='))?.slice(5).trim();
+  const seed = loadEnv().split('\n').find((l) => l.startsWith('seed='))?.slice(5).trim();
   if (!seed) throw new Error('no seed in env.txt');
   return seed;
 }
+// Test merchant key: from env.txt only (TILLMARK_MERCHANT_MNEMONIC). No key
+// file is ever written — the previous merchant-test-key.json flow was
+// removed when that key was rotated (Nov 2026). Never print the mnemonic.
 function loadMerchant() {
-  const j = JSON.parse(fs.readFileSync(KEY_FILE, 'utf8'));
-  const classical = qs.deriveClassicalKey({ mnemonic: j.mnemonic, type: 'eth_secp256k1' });
-  const pqKey = qs.deriveCanonicalPqKey({ mnemonic: j.mnemonic, address: j.bech32 });
-  return { ...j, classical, pqKey };
+  const mnemonic = loadEnv().split('\n').find((l) => l.startsWith('TILLMARK_MERCHANT_MNEMONIC='))?.slice('TILLMARK_MERCHANT_MNEMONIC='.length).trim();
+  if (!mnemonic) throw new Error('no TILLMARK_MERCHANT_MNEMONIC in env.txt (run step1 first)');
+  const classical = qs.deriveClassicalKey({ mnemonic, type: 'eth_secp256k1' });
+  const addr = qs.addressFromPublicKey(classical.publicKey, 'eth_secp256k1');
+  const pqKey = qs.deriveCanonicalPqKey({ mnemonic, address: addr.bech32 });
+  return { mnemonic, evmAddress: addr.hex, bech32: addr.bech32, classical, pqKey, pqPublicKeyHex: Buffer.from(pqKey.publicKey).toString('hex') };
 }
 function loadDeployer() {
   const seed = loadEnvSeed();
@@ -43,23 +50,23 @@ if (step === 'step1') {
   console.log('deployer classical pubkey matches on-chain:', derivedB64 === onchainB64);
   console.log('deployer address:', qs.addressFromPublicKey(d.classical.publicKey, 'eth_secp256k1'));
   console.log('deployer canonical PQ pk matches registered: (checked in P0.2 probe)');
-  // fresh merchant
+  // fresh merchant (stored in env.txt only — never in a key file)
   const m = ethers.Wallet.createRandom();
   const mnemonic = m.mnemonic.phrase;
   const classical = qs.deriveClassicalKey({ mnemonic, type: 'eth_secp256k1' });
   const addr = qs.addressFromPublicKey(classical.publicKey, 'eth_secp256k1');
   const pqKey = qs.deriveCanonicalPqKey({ mnemonic, address: addr.bech32 });
-  const rec = {
-    note: 'TESTNET ONLY test merchant key. Never use on mainnet. Never commit.',
-    evmAddress: addr.hex,
-    bech32: addr.bech32,
-    pqPublicKeyHex: Buffer.from(pqKey.publicKey).toString('hex'),
-    mnemonic,
-  };
-  fs.writeFileSync(KEY_FILE, JSON.stringify(rec, null, 2), { mode: 0o600 });
+  let envTxt = loadEnv();
+  if (/^TILLMARK_MERCHANT_MNEMONIC=/m.test(envTxt)) {
+    console.log('TILLMARK_MERCHANT_MNEMONIC already present in env.txt — remove that line first to rotate (deliberate step, never automatic)');
+    process.exit(1);
+  }
+  if (!envTxt.endsWith('\n')) envTxt += '\n';
+  envTxt += `TILLMARK_MERCHANT_MNEMONIC=${mnemonic}\n`;
+  fs.writeFileSync(ENV_PATH, envTxt);
   console.log('merchant created:', addr.hex, addr.bech32);
   console.log('merchant PQ pubkey bytes:', pqKey.publicKey.length);
-  console.log('key file:', KEY_FILE, '(gitignored, mode 0600)');
+  console.log('merchant mnemonic stored in env.txt as TILLMARK_MERCHANT_MNEMONIC (never printed, never in a repo file)');
 } else if (step === 'step2') {
   const d = loadDeployer();
   const m = loadMerchant();

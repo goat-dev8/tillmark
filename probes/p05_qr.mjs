@@ -5,8 +5,8 @@ import { ethers } from 'ethers';
 const body = {
   version: 'tillmark-invoice-v1', chainId: 9800,
   contract: '0x0000000000000000000000000000000000000000',
-  merchant: '0x074af037910ae6cd708781df7efcd84d4ed1fd07',
-  payee: '0x074af037910ae6cd708781df7efcd84d4ed1fd07',
+  merchant: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
+  payee: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
   amount: '10000000000000000', denom: 'uqor',
   orderId: 'coffee-001', orderIdHash: ethers.keccak256(ethers.toUtf8Bytes('coffee-001')),
   expiryBlock: 10950000, nonce: '1',

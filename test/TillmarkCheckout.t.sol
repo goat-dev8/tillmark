@@ -45,8 +45,9 @@ contract TillmarkCheckoutTest is Test {
         0x0000000000000000000000000000000000000a02;
 
     // The real PoP-proven test merchant from the Diana probes.
+    // Rotated 29 Nov 2026 (previous merchant key retired, see docs/DEPLOY.md).
     address public constant MERCHANT =
-        0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07;
+        0x205efa6971F1FcB6403a65EdC1f6CAFB9BCb826f;
     address public constant PAYEE =
         0x1111111111111111111111111111111111111111;
 

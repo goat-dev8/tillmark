@@ -19,9 +19,14 @@ const env = fs.readFileSync(process.env.HOME + '/workspace/user/files/env.txt', 
 const seed = env.split('\n').find((l) => l.startsWith('seed='))?.slice(5).trim();
 const payer = ethers.Wallet.fromPhrase(seed, provider);
 
-const mkey = JSON.parse(fs.readFileSync(new URL('./merchant-test-key.json', import.meta.url)));
-const merchant = qs.deriveCanonicalPqKey({ mnemonic: mkey.mnemonic, address: mkey.bech32 });
-const MERCHANT = mkey.evmAddress.toLowerCase();
+// Test merchant key: from env.txt only (TILLMARK_MERCHANT_MNEMONIC). No key
+// file is read or written anywhere; the mnemonic is never printed.
+const merchantMnemonic = env.split('\n').find((l) => l.startsWith('TILLMARK_MERCHANT_MNEMONIC='))?.slice('TILLMARK_MERCHANT_MNEMONIC='.length).trim();
+if (!merchantMnemonic) throw new Error('no TILLMARK_MERCHANT_MNEMONIC in env.txt');
+const merchantClassical = qs.deriveClassicalKey({ mnemonic: merchantMnemonic, type: 'eth_secp256k1' });
+const merchantAddr = qs.addressFromPublicKey(merchantClassical.publicKey, 'eth_secp256k1');
+const merchant = qs.deriveCanonicalPqKey({ mnemonic: merchantMnemonic, address: merchantAddr.bech32 });
+const MERCHANT = merchantAddr.hex.toLowerCase();
 const checkout = new ethers.Contract(CONTRACT, artifact.abi, payer);
 const results = [];
 const log = (s) => { results.push(s); console.log(s); };

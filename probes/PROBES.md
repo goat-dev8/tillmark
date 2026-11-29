@@ -40,8 +40,16 @@ Test merchant (fresh, created 29 Nov 2026):
 - After registration `pqcKeyStatus` returns `registered=true, algorithmId=1,
   pubkey=2592 bytes, possessionProven=true` (verified via REST
   `/qorechain/pqc/v1/account/<bech32>` and via `eth_call` to `0x…0a02`).
-- P0.1 PASS. Merchant secret is a testnet-only key in the gitignored file
-  `script/merchant-test-key.json` (mode 0600, never committed).
+- P0.1 PASS. **ROTATED 29 Nov 2026: this merchant's key was retired** — its
+  key file lived in the shared workspace, so a replacement merchant was
+  created (`0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`,
+  `qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`), funded (tx
+  `8778F849325D6E5DBDD1B75BF71E147369B282BC55F430250B45AD612D127D7F`) and
+  registered + PoP-proven (tx
+  `7EEC9D45CB5DAC729787078D3B3FFD1778B48932CDA029D096E81A728397DE3C`).
+  The replacement key lives ONLY in `~/workspace/user/files/env.txt` as
+  `TILLMARK_MERCHANT_MNEMONIC`; the old key file was deleted. Sections
+  above this note that name the old merchant are the pre-rotation record.
 
 Scaling check (same funding tx): merchant Cosmos balance `2,000,000 uqor`
 = EVM balance `2,000,000,000,000,000,000 wei` = 2.0 QOR.

@@ -8,8 +8,11 @@ Testnet only: **qorechain-diana, EVM chain id 9800**. Testnet QOR is not money.
 - Deploy tx: `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
   (block 10940770, `eth_getCode` 7516 bytes)
 - Deployer / payer for live tests: `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48`
-- Test merchant (PoP-proven): `0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07`
-  (`qor1qa90qdu3ptnv6uy8s80halxcf48drlg8262aw6`)
+- Test merchant (PoP-proven): `0x205efa6971F1FcB6403a65EdC1f6CAFB9BCb826f`
+  (`qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`) — rotated 29 Nov 2026;
+  the previous test merchant (`0x074aF037…`) was retired when its key file
+  was found in the shared workspace. Its key lives only in
+  `~/workspace/user/files/env.txt` as `TILLMARK_MERCHANT_MNEMONIC`.
 - Explorer: https://explore.qore.network
 - Full deploy + live-test record: `docs/DEPLOY.md`; probes: `probes/PROBES.md`
 
@@ -38,7 +41,7 @@ event Paid(bytes32 indexed invoiceHash, address indexed merchant, address indexe
 Canonical JSON, **fixed key order**, UTF-8, no whitespace:
 
 ```json
-{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x404d346148ca754257f6c24e673afa4bd32617b9","merchant":"0x074af037910ae6cd708781df7efcd84d4ed1fd07","payee":"0x074af037910ae6cd708781df7efcd84d4ed1fd07","amount":"10000000000000000","denom":"uqor","orderId":"coffee-001","orderIdHash":"0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec","expiryBlock":10941817,"nonce":"1"}
+{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x404d346148ca754257f6c24e673afa4bd32617b9","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"coffee-001","orderIdHash":"0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec","expiryBlock":10941817,"nonce":"1"}
 ```
 
 - `contract` / `merchant` / `payee`: lowercase `0x` hex (40 chars).
@@ -74,8 +77,8 @@ truth for this format; the contract's rebuild is byte-identical to it
    (`@qorechain/pqc` 0.2.3, `mldsa87.sign`). Signature must be exactly
    4627 bytes; public key 2592 bytes, algorithm id 1, PoP-proven on chain.
 3. Send `pay(invoiceBytes, signature)` with `value == amount` (wei).
-   The test merchant key lives in the gitignored file
-   `script/merchant-test-key.json` (mode 0600, testnet only, never commit).
+   The test merchant key lives ONLY in `~/workspace/user/files/env.txt` as
+   `TILLMARK_MERCHANT_MNEMONIC` (testnet only, never in a repo file).
 4. Gas: call `eth_estimateGas` first, then send with **estimate + 10%
    headroom (≈650,000 gas)**. Measured: estimate 590,512–590,800,
    receipt gasUsed 585,511–585,799. **Do NOT use a 500k limit** — the call

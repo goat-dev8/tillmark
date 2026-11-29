@@ -118,7 +118,7 @@ real stall run — do not fake the payment.
 - Testnet addresses to list on the page (then press **Check again**):
   `TillmarkCheckout` deployer / payer
   `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48`, merchant
-  `0x074af037910ae6cd708781df7efcd84d4ed1fd07`, contract
+  `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`, contract
   `0x404d346148ca754257F6c24e673afA4bd32617B9` (and the `qor1...`
   forms of the deployer/merchant). A tx from an address that is not
   listed does not count.
