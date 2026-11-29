@@ -6,16 +6,20 @@ export function useStats() {
     queryKey: ['tillmark-stats'],
     queryFn: async (): Promise<{ data: Stats; source: 'live' | 'snapshot' }> => {
       const snap = await fetchSnapshot();
-      // Live upgrade path: when the indexer/contract is live, Agent 2's
-      // /api/stats replaces the snapshot. Until then the snapshot stands,
-      // honestly labelled — never 0, never a spinner.
-      try {
-        const res = await fetch('/api/stats');
-        if (res.ok) {
-          const live = (await res.json()) as Stats;
-          return { data: live, source: 'live' };
-        }
-      } catch { /* keep snapshot */ }
+      // Live upgrade path: when Agent 2's server is configured (VITE_API_BASE),
+      // its /stats replaces the snapshot. Until then the snapshot stands,
+      // honestly labelled — never 0, never a spinner. The fetch is gated so
+      // an unconfigured backend never produces a failed request.
+      const base = import.meta.env.VITE_API_BASE as string | undefined;
+      if (base) {
+        try {
+          const res = await fetch(`${base}/stats`);
+          if (res.ok) {
+            const live = (await res.json()) as Stats;
+            return { data: live, source: 'live' };
+          }
+        } catch { /* keep snapshot */ }
+      }
       return { data: snap, source: 'snapshot' };
     },
     staleTime: 60_000,

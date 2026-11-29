@@ -83,7 +83,7 @@ function DarkStage() {
         <div className="tm-stage__grid">
           <svg viewBox="0 0 520 220" className="tm-stage__svg" aria-label="Attack path diagram: merchant signs, malware swaps the payee, chain refuses">
             <motion.path d="M20 40 H200 L260 110 L200 180 H20" fill="none" stroke="#12805C" strokeWidth="2" pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 1.2, ease: [0.65, 0, 0.35, 1] }} />
-            <motion.path d="M260 110 H500" fill="none" stroke="#B3261E" strokeWidth="2" strokeDashDasharray="6 6" pathLength={1} strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} whileInView={{ strokeDashoffset: 0 }} viewport={{ once: true }} transition={{ duration: 0.9, delay: 0.9 }} />
+            <motion.path d="M260 110 H500" fill="none" stroke="#B3261E" strokeWidth="2" strokeDasharray="6 6" initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.9, delay: 0.9 }} />
             <text x="24" y="30" fill="#FFFDF6" fontSize="13">Merchant signs</text>
             <text x="270" y="100" fill="#FFFDF6" fontSize="13">Malware swaps payee</text>
             <text x="330" y="150" fill="#E8B4B0" fontSize="13">Revert: signature does</text>

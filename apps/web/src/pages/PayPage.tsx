@@ -14,7 +14,6 @@ export function PayPage() {
   const [tampered, setTampered] = useState(false);
   const [wallet, setWallet] = useState<Wallet>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
-  const [sig, setSig] = useState<string | null>(null);
   const [sigState, setSigState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [keyStatus, setKeyStatus] = useState<{ possessionProven: boolean | null; pending: boolean }>({ possessionProven: null, pending: true });
   const [result, setResult] = useState<{ kind: 'paid' | 'refused'; text: string } | null>(null);
@@ -35,7 +34,7 @@ export function PayPage() {
     if (!body || !id) return;
     setSigState('loading');
     fetchSignature(id === 'demo' ? encodeInvoiceId(DEMO_INVOICE) : id)
-      .then((s) => { setSig(s); setSigState(s ? 'ready' : 'missing'); })
+      .then((s) => { setSigState(s ? 'ready' : 'missing'); })
       .catch(() => setSigState('missing'));
     fetchKeyStatus(body.merchant).then((k) => setKeyStatus({ possessionProven: k.possessionProven, pending: k.pending })).catch(() => undefined);
   }, [body, id]);

@@ -1,14 +1,10 @@
 /**
  * Invoice body bytes + pay() calldata.
  *
- * PROVISIONAL ENCODING NOTE: the TillmarkCheckout contract is written by a
- * parallel agent and its CONTRACT_API.md had not landed when this was built.
- * The canonical MESSAGE bytes are fixed (see message.ts) and are what
- * pqcVerify checks. The invoice BODY bytes passed to pay() are, until the
- * contract API lands, the canonical JSON encoding below (fixed key order,
- * UTF-8). When CONTRACT_API.md appears, update encodeInvoiceBody /
- * decodeInvoiceBody here and in the contract together — the message builder
- * does not change.
+ * CONFIRMED against contracts/TillmarkCheckout.sol (Agent 1): the contract
+ * parses the invoice as canonical JSON with exactly this fixed key order
+ * and rebuilds the message with the same builder (message.ts). The message
+ * bytes are what pqcVerify checks; invoiceHash = keccak256(message).
  */
 import { encodeFunctionData, hexToBytes, keccak256, stringToBytes, toHex } from "viem";
 import type { InvoiceBody } from "./schemas.js";

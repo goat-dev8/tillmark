@@ -1,0 +1,21 @@
+# Render deploy for the Tillmark invoice server (Docker).
+# The service is stateless except for ./data/invoices.json (a Render disk
+# keeps it across deploys; without a disk, invoices are re-POSTed by merchants).
+services:
+  - type: web
+    name: tillmark-invoice-server
+    env: docker
+    dockerfilePath: ./packages/server/Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_URL
+        value: https://tillmark-invoice-server.onrender.com
+      - key: INDEXER_URL
+        value: https://tillmark-indexer.onrender.com
+      # CHECKOUT_ADDRESS: set after the TillmarkCheckout contract is deployed
+      # (0x…). Until then /api/invoices/<id>/status answers from the indexer.
+      - key: CHECKOUT_ADDRESS
+        value: ""

@@ -149,8 +149,10 @@ export async function fetchKeyStatus(_merchant: string): Promise<{ raw: string |
 /** Fetch a signature for an invoice id from Agent 2's server; demo ids resolve locally. */
 export async function fetchSignature(id: string): Promise<string | null> {
   if (id === encodeInvoiceId(DEMO_INVOICE)) return DEMO_SIGNATURE_HEX;
+  const base = import.meta.env.VITE_API_BASE as string | undefined;
+  if (!base) return null;
   try {
-    const res = await fetch(`/api/i/${encodeURIComponent(id)}`);
+    const res = await fetch(`${base}/i/${encodeURIComponent(id)}`);
     if (!res.ok) return null;
     const json = (await res.json()) as { signatureHex?: string };
     return json.signatureHex ?? null;
