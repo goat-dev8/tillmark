@@ -61,6 +61,59 @@ via **QoreX** (EIP-6963, same payer `0xB9c49f02…`):
   `contracts/TillmarkCheckout.sol` build (forge, solc 0.8.24, optimizer
   200 runs, via_ir). Deployed code is identical to the source.
 
+## First merchant registration broadcast (29 Nov 2026, G1 live-test)
+
+First ever successful `registerMerchant` broadcast through the relayer
+(`/merchant` → QoreX `signArbitrary` → `POST /api/merchant/register` →
+relayer broadcasts). Shop **"G1 Test Shop"**:
+
+- Register tx: `0x6ed9d7fc46637999a78f450c446e7714a091304fb1677f731cd09ca3ffbbe5a9`
+  status=1, block **10989348**, nonce 136, gasUsed 282854, from
+  `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48` (relayer = publisher key).
+  `MerchantRegistered` event emitted (merchant
+  `0x7E104fc0f2E2Dbd62D8Dbd3E596b7bE113bB4612`, name "G1 Test Shop",
+  payout `0x830291915e8a9E28260EDF294a7459d5C5448eBe`); `merchants()` reads
+  back name "G1 Test Shop", payout `0x83029191…`, registeredAt 1795985029.
+  Explorer:
+  https://explore.qore.network/tx/0x6ed9d7fc46637999a78f450c446e7714a091304fb1677f731cd09ca3ffbbe5a9
+- Signer is a fresh QoreX **Account 3**
+  (`qor10cgyls8jutdavtvdh5l9j6mmuyfmk3sj5r0y0k`, EVM
+  `0x7e104fc0f2e2dbd62d8dbd3e596b7be113bb4612`, payout
+  `0x830291915e8a9e28260edf294a7459d5c5448ebe` — the page's prefilled payout,
+  derived from the signing key). The publisher key
+  (`0xB9c49f02…`, `pqcKeyStatus` registered=true, **possessionProven=false**)
+  cannot be a merchant: `registerMerchant` reverts on
+  "merchant key has no proof of possession", and the `/merchant` page gates
+  on it. A native self-send does NOT flip PoP for an already-registered key
+  (verified: still false after the 0.001 QOR self-send). Account 3 was
+  created in QoreX ("Add an account"), funded 0.2 QOR from Account 2
+  (native tx `4F93748F3593B728B232644DD791419EFE9C216A9A031FA7EDAA4C20DE3A964B`),
+  and its first send (0.001 QOR to self, native tx
+  `67A9BC76B8004322247EE558FDFD96438A9B062D93A54DE76D65834C8C5AD927`)
+  registered its ML-DSA-87 key **with** PoP (`pqcKeyStatus`:
+  registered=true, algorithmId=1, pubkey 2592 bytes, possessionProven=true).
+  The real wallet's PQ key was NOT rotated — out of scope and risky for
+  the other projects sharing the wallet.
+- The relayer's first two broadcast attempts (same registration) failed
+  with HTTP 502 "relayer broadcast failed: Missing or invalid parameters"
+  — the relayer and its tx were fine (well-formed type-2 tx, nonce 136,
+  maxFee 255 gwei, gasLimit 282854). The chain refused it: the publisher
+  account's **EVM authorisation window was exhausted** (0 blocks, 0
+  transactions, 0 uqor remaining; the tx needed 72,128 uqor). Direct
+  `eth_sendRawTransaction` of the relayer's signed bytes returned the
+  exact node error: "the EVM authorisation window for
+  qor1h8zf7qhme7k58y9z2h6kgaqsut3c6r2ge3svdz does not admit this
+  transaction … EVM authorisation window exhausted". This also explains
+  the earlier MetaMask "Payment failed" attempts with no on-chain tx:
+  EVM sends from this account are rejected while the window is used up.
+  Fix: opened a new window in QoreX ("MetaMask on QoreChain" → scope **Any
+  contract** — the register call is a contract call — 300 blocks, 5 txs,
+  1 QOR cap; native tx `8752FE001F1BA187DC686A65ED443A3901304ABC5DC16B25F30E13C7046C6280`,
+  "Window opened"). The next relayer attempt then landed in block
+  10989348. The window expires on its own after 300 blocks; any future
+  relayer broadcast needs a live window — reopen it in QoreX if the
+  endpoint starts 502-ing again with that message.
+
 ## Live tests
 
 See `script/live_test.mjs` output (recorded at the end of this file,
