@@ -133,3 +133,19 @@ export async function fetchPaidViaProxy(digest: string): Promise<boolean | null>
 }
 
 export { fetchSnapshot, type Stats };
+
+/** The recorded snapshot file carries more than Stats: the full paid-tx
+ *  list the proof band falls back to when the indexer does not answer. */
+export interface SnapshotData extends Stats {
+  paid_txs?: string[];
+  invoice_hashes?: string[];
+}
+
+/** Recorded snapshot, or null when even /snapshot.json does not answer. */
+export async function fetchSnapshotData(): Promise<SnapshotData | null> {
+  try {
+    return (await fetchSnapshot()) as SnapshotData;
+  } catch {
+    return null;
+  }
+}

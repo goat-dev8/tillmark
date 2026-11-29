@@ -501,3 +501,68 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-hero-flow__dot { animation: none; }
   .tm-hero-seal--live { animation: none; }
 }
+
+/* ---- Dashboard rebuild (30 Nov 2026): receipt-tape flow + dark proof band ----
+ * Flow identity: the steps are stubs on one perforated receipt roll.
+ * The connector is a dashed SVG line that fills till-green as steps
+ * complete; the current step pulses (live only). The proof band is the
+ * dark stage with big tabular numbers and copyable tx chips. Cream /
+ * lime / dark-shell ease kept; no gradients, no glass, no emoji. */
+.tm-flowstep { margin: 28px 0; }
+.tm-flowstep__status { font-size: 16px; font-weight: 700; margin: 0 0 12px; }
+.tm-flowstep__tape { position: relative; background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 16px; padding: 24px 20px; }
+.tm-flowstep__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; position: relative; z-index: 1; }
+.tm-flowstep__step { min-width: 0; }
+.tm-flowstep__link { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; text-decoration: none; color: var(--tm-ink); min-height: 44px; padding: 4px; border-radius: 12px; }
+.tm-flowstep__link:hover .tm-flowstep__title { text-decoration: underline; }
+.tm-flowstep__node { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; background: var(--tm-surface); border: 2px solid rgba(27, 24, 21, 0.35); color: var(--tm-muted); flex: none; position: relative; z-index: 2; }
+.tm-flowstep__node--done { background: var(--tm-till); border-color: var(--tm-till); color: #fff; }
+.tm-flowstep__node--current { border-color: var(--tm-ink); color: var(--tm-ink); }
+.tm-flowstep__node--current::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--tm-till); animation: tm-flowstep-pulse 1.8s ease-out infinite; pointer-events: none; }
+@keyframes tm-flowstep-pulse { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+.tm-flowstep__body { display: grid; gap: 4px; min-width: 0; }
+.tm-flowstep__title { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 16px; line-height: 1.3; }
+.tm-flowstep__sub { display: block; font-size: 14px; color: var(--tm-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.tm-flowstep__note { font-size: 14px; color: var(--tm-muted); margin: 12px 0 0; }
+.tm-flowstep__line { position: absolute; z-index: 0; overflow: visible; }
+.tm-flowstep__line--h { top: 50px; left: 12.5%; width: 75%; height: 4px; }
+.tm-flowstep__line--v { display: none; }
+.tm-flowstep__track { fill: none; stroke: rgba(27, 24, 21, 0.3); stroke-width: 2; stroke-dasharray: 2 3; }
+.tm-flowstep__fill { fill: none; stroke: var(--tm-till); stroke-width: 2.5; stroke-linecap: round; }
+
+.tm-proofband { background: var(--tm-stage); color: var(--tm-surface); border-radius: 20px; padding: 28px; margin: 28px 0; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); border: 3px solid var(--tm-till); position: relative; }
+.tm-proofband h2 { color: var(--tm-surface); margin: 0 0 20px; }
+.tm-proofband__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.tm-proofband__stamp { border: 2px solid #7CF2B8; color: #7CF2B8; border-radius: 6px; padding: 4px 12px; font: 800 13px Archivo, system-ui, sans-serif; letter-spacing: 0.14em; transform: rotate(3deg); white-space: nowrap; }
+.tm-proofband__nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tm-proofband__nums > div { display: grid; gap: 6px; align-content: start; border-top: 1px dashed rgba(255, 253, 246, 0.3); padding-top: 12px; min-width: 0; }
+.tm-proofband__nums span { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #CFC8BC; }
+.tm-proofband__nums strong { font-size: clamp(1.6rem, 2.6vw, 2.2rem); font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; overflow-wrap: anywhere; }
+.tm-proofband__nums .tm-tag--recorded { color: #FFFDF6; border-color: rgba(255, 253, 246, 0.6); }
+.tm-proofband__sub { font-size: 13px !important; color: #CFC8BC; text-transform: none !important; letter-spacing: 0 !important; font-family: Archivo, system-ui, sans-serif !important; }
+.tm-proofband__txs { display: grid; gap: 10px; margin-top: 20px; }
+.tm-proofband__foot { display: flex; flex-wrap: wrap; gap: 8px 32px; border-top: 1px dashed rgba(255, 253, 246, 0.3); margin-top: 20px; padding-top: 16px; }
+.tm-proofband__foot p { margin: 0; font-size: 15px; color: #CFC8BC; overflow-wrap: anywhere; }
+.tm-proofband__foot p strong { color: var(--tm-surface); }
+.tm-proofband__foot a { color: #7CF2B8; }
+.tm-txchip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border: 1px solid rgba(255, 253, 246, 0.25); background: rgba(255, 253, 246, 0.06); border-radius: 12px; padding: 12px 16px; min-width: 0; }
+.tm-txchip__label { font-size: 14px; font-weight: 700; color: var(--tm-surface); }
+.tm-txchip__hash { color: #7CF2B8; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.tm-txchip__meta { font-size: 14px; color: #CFC8BC; }
+.tm-txchip__outcome.tm-tag--recorded { color: #FFFDF6; border-color: rgba(255, 253, 246, 0.6); }
+.tm-txchip__copy { margin-left: auto; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255, 253, 246, 0.4); background: none; color: var(--tm-surface); font: 700 13px Archivo, system-ui, sans-serif; cursor: pointer; }
+.tm-txchip__copy:hover { background: rgba(255, 253, 246, 0.12); }
+
+@media (max-width: 900px) {
+  .tm-flowstep__steps { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .tm-flowstep__link { flex-direction: row; align-items: flex-start; text-align: left; }
+  .tm-flowstep__title { justify-content: flex-start; }
+  .tm-flowstep__line--h { display: none; }
+  .tm-flowstep__line--v { display: block; left: 46px; top: 74px; bottom: 74px; width: 4px; height: auto; }
+  .tm-proofband { padding: 22px 18px; }
+  .tm-proofband__nums { grid-template-columns: 1fr 1fr; }
+  .tm-txchip__copy { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-flowstep__node--current::after { animation: none; }
+}

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { StartHere, type StartState } from '../components/StartHere';
-import { FastPath } from '../components/FastPath';
 import { WalletConnect, useWallet } from '../components/WalletConnect';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
+import { FlowStepper, TxChip, computeFlowSteps } from '../components/flow';
 import { Tag } from '../components/bits';
-import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, randomInvoiceNonce, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
-import { DEMO_INVOICE, DEMO_MESSAGE } from '../lib/chain';
+import { fetchBlockNumberLive, fetchDemoVerified, fetchIndexerPaid, fetchPaidViaProxy, fetchSnapshotData, type IndexerPaid, type SnapshotData } from '../lib/live';
+import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, randomInvoiceNonce, shortHash, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
+import { DEMO_DIGEST, DEMO_INVOICE, DEMO_MESSAGE } from '../lib/chain';
 
 const FormSchema = z.object({
   merchant: z.string().regex(/^0x[0-9a-f]{40}$/, 'Lowercase 0x address, 40 hex chars'),
@@ -51,6 +52,16 @@ function payLinkFor(body: CanonicalInvoiceBody): string {
   return encodePayLink(buildQrPayload({ id: digest.slice(2, 18), url: `${location.origin}/pay/${digest.slice(2, 18)}`, digest, body }));
 }
 
+/** Label for a v2 payment, by tx hash — the four genuine v2 pays, read
+ *  live from the indexer 30 Nov 2026 (demo-003 is the latest). Anything
+ *  else is labelled by its invoice hash, never guessed. */
+const V2_PAY_LABELS: Record<string, string> = {
+  '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9': 'demo-003 · latest',
+  '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a': 'demo-002',
+  '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e': 'demo-001',
+  '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267': 'first v2 pay',
+};
+
 export function Dashboard() {
   useEffect(() => { document.title = 'Tillmark — Merchant app'; }, []);
   const wallet = useWallet();
@@ -76,10 +87,32 @@ export function Dashboard() {
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [copiedDemo, setCopiedDemo] = useState(false);
   const [copiedDemoMsg, setCopiedDemoMsg] = useState(false);
+  // Live reads (all through the same-origin proxies, lib/live.ts):
+  // Diana block, indexer paid list, demo verify(), demo paid(), snapshot.
+  // Every one is nullable — a failed read degrades to the recorded
+  // snapshot, honestly labelled, never to a spinner or a zero.
   const [blockNow, setBlockNow] = useState<number | null>(null);
+  const [indexer, setIndexer] = useState<IndexerPaid | null>(null);
+  const [snapshot, setSnapshot] = useState<SnapshotData | null>(null);
+  const [demoVerified, setDemoVerified] = useState<boolean | null>(null);
+  const [demoPaid, setDemoPaid] = useState<boolean | null>(null);
   useEffect(() => {
-    fetch('https://evm-testnet.qore.host', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }) })
-      .then((r) => r.json()).then((j) => setBlockNow(parseInt((j as { result: string }).result, 16))).catch(() => setBlockNow(null));
+    let alive = true;
+    void Promise.all([
+      fetchBlockNumberLive(),
+      fetchIndexerPaid(),
+      fetchSnapshotData(),
+      fetchDemoVerified(),
+      fetchPaidViaProxy(DEMO_DIGEST),
+    ]).then(([block, idx, snap, verified, paid]) => {
+      if (!alive) return;
+      setBlockNow(block);
+      setIndexer(idx);
+      setSnapshot(snap);
+      setDemoVerified(verified);
+      setDemoPaid(paid);
+    });
+    return () => { alive = false; };
   }, []);
 
   const startState: StartState = useMemo(() => ({
@@ -87,6 +120,15 @@ export function Dashboard() {
     paid: false,
     triedDemo: localStorage.getItem('tm-tried-demo') === '1',
   }), [saved]);
+
+  const latestPaid = indexer && indexer.records.length > 0 ? indexer.records[indexer.records.length - 1] : null;
+  const steps = useMemo(() => computeFlowSteps({
+    connected: !!wallet.address,
+    created: saved.length > 0 || current !== null,
+    demoVerified,
+    paidCount: indexer ? indexer.paidCount : null,
+    latestPaidTx: latestPaid ? shortHash(latestPaid.txHash) : null,
+  }), [wallet.address, saved.length, current, demoVerified, indexer, latestPaid]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -130,19 +172,61 @@ export function Dashboard() {
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
       <p className="tm-lead">Create the invoice body here. Signing happens in your own signer — this page never asks for a secret.</p>
-      <WalletConnect variant="full" />
-      <FastPath />
-      <div className="tm-dash-status" data-testid="dash-status" role="status">
-        <div><span>Checkout contract</span><strong>{CONTRACT_DEPLOYED ? 'Live' : 'Not deployed'}</strong><p><a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS.slice(0, 10)}…{CONTRACT_ADDRESS.slice(-4)}</a></p></div>
-        <div><span>Diana block</span><strong>{blockNow?.toLocaleString() ?? '—'}</strong><p>{blockNow ? 'Live from Diana RPC' : 'RPC unreachable — using recorded block'}</p></div>
-        <div><span>Invoices on this device</span><strong>{saved.length}</strong><p>Saved in this browser only</p></div>
-        <div><span>Demo invoice</span><strong>Signed</strong><p><Link to="/pay/demo">Open the signed demo →</Link></p></div>
+      <div id="wallet-section">
+        <WalletConnect variant="full" />
       </div>
-      {!CONTRACT_DEPLOYED && (
-        <p className="tm-notice" role="status">Checkout contract not deployed yet — invoices below are unsigned bodies for now. The demo invoice is fully signed with the live test merchant's key and works end to end as a demo.</p>
-      )}
+      <FlowStepper steps={steps} />
+      <section id="proof-band" className="tm-proofband" data-testid="dash-status" aria-label="Live proof from the chain">
+        <div className="tm-proofband__head">
+          <h2>Paid receipts, on chain</h2>
+          <span className="tm-proofband__stamp" aria-hidden>Paid · on chain</span>
+        </div>
+        <div className="tm-proofband__nums">
+          <div>
+            <span>Diana block</span>
+            <strong>{(blockNow ?? RECORDED_BLOCK).toLocaleString('en-US')}</strong>
+            {blockNow ? <Tag kind="LIVE" title="Read from the Diana RPC on this visit" /> : <Tag kind="RECORDED" title="RPC unreachable right now — recorded block, 29 Nov 2026" />}
+          </div>
+          <div>
+            <span>{indexer ? 'Paid on v2 · live indexer' : 'Paid · all contracts'}</span>
+            <strong>{indexer ? indexer.paidCount : (snapshot?.paid ?? 7)}</strong>
+            {indexer ? <Tag kind="LIVE" title={`Indexer last scanned block ${indexer.lastScannedBlock.toLocaleString('en-US')}`} /> : <Tag kind="SNAPSHOT" title="Recorded snapshot, captured 29 Nov 2026" />}
+          </div>
+          <div>
+            <span>Swapped invoices refused</span>
+            <strong>{snapshot?.refusals ?? 18}</strong>
+            <Tag kind="SNAPSHOT" title="Recorded snapshot, captured 29 Nov 2026 — every refusal re-checked on chain (status 0)" />
+          </div>
+          <div>
+            <span>Invoices on this device</span>
+            <strong>{saved.length}</strong>
+            <span className="tm-proofband__sub">Saved in this browser only</span>
+          </div>
+        </div>
+        <div className="tm-proofband__txs">
+          {indexer ? (
+            [...indexer.records].reverse().map((r) => (
+              <TxChip key={r.txHash} hash={r.txHash} height={r.blockNumber} label={V2_PAY_LABELS[r.txHash.toLowerCase()] ?? `Paid · ${shortHash(r.invoiceHash)}`} outcome="Paid · status 1" />
+            ))
+          ) : (
+            (snapshot?.paid_txs ?? []).map((tx) => (
+              <TxChip key={tx} hash={tx} label="Recorded · 29 Nov 2026" outcome="Recorded snapshot" outcomeTone="recorded" />
+            ))
+          )}
+        </div>
+        <div className="tm-proofband__foot">
+          <p>
+            Checkout contract <strong>{CONTRACT_DEPLOYED ? 'Live' : 'Not deployed'}</strong>{' '}
+            <a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS.slice(0, 10)}…{CONTRACT_ADDRESS.slice(-4)}</a>
+          </p>
+          <p>
+            Demo invoice <strong>{demoPaid === true ? 'Paid on chain' : demoPaid === false ? 'Signed, unpaid' : 'Signed'}</strong>{' '}
+            <Link to="/pay/demo">Open the signed demo →</Link>
+          </p>
+        </div>
+      </section>
       <StartHere state={startState} />
-      <div className="tm-dash__grid">
+      <div className="tm-dash__grid" id="create-invoice">
         <form onSubmit={create} className="tm-form" aria-label="Create invoice">
           <label>Merchant address (your payout account, lowercase)<input value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" placeholder="0x… — your payout account" /><span>{errors.merchant}</span></label>
           <label>Payee address (who gets paid)<input value={form.payee} onChange={(e) => setForm({ ...form, payee: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" placeholder="0x… — who gets paid" /><span>{errors.payee}</span></label>
@@ -152,7 +236,7 @@ export function Dashboard() {
           <button className="tm-btn tm-btn--primary" type="submit"><span>Create invoice body</span></button>
           <p className="tm-form__note">Current Diana block: {blockNow?.toLocaleString() ?? 'unreachable — using recorded block'}{blockNow ? ' — live from Diana RPC' : ''}</p>
         </form>
-        <div>
+        <div id="demo-panel">
           {current ? (
             <div data-testid="invoice-created">
               <QrCode value={payUrl} scale={2} />

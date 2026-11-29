@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { explorerTx, shortHash } from '../lib/chain';
 
 /**
@@ -110,18 +111,21 @@ function CheckMark() {
 
 /** The receipt-tape connector: a dashed perforation track with a solid
  *  till-green fill that draws as steps complete. Horizontal on desktop,
- *  vertical on phones (two SVGs, one per breakpoint, same progress). */
+ *  vertical on phones (two SVGs, one per breakpoint, same progress).
+ *  The fill is a real animated SVG line (framer-motion animates x2/y2);
+ *  under reduced motion it renders at its final length immediately. */
 function FlowLine({ progress }: { progress: number }) {
-  const offset = 1 - progress;
+  const still = useReducedMotion();
+  const transition = still ? { duration: 0 } : { duration: 0.9, ease: [0.16, 1, 0.3, 1] };
   return (
     <>
       <svg className="tm-flowstep__line tm-flowstep__line--h" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden focusable="false">
-        <line x1="0" y1="2" x2="100" y2="2" className="tm-flowstep__track" pathLength={1} />
-        <line x1="0" y1="2" x2="100" y2="2" className="tm-flowstep__fill" pathLength={1} strokeDasharray="1 1" strokeDashoffset={offset} />
+        <line x1="0" y1="2" x2="100" y2="2" className="tm-flowstep__track" />
+        <motion.line x1="0" y1="2" x2="0" y2="2" className="tm-flowstep__fill" initial={false} animate={{ x2: progress * 100 }} transition={transition} />
       </svg>
       <svg className="tm-flowstep__line tm-flowstep__line--v" viewBox="0 0 4 100" preserveAspectRatio="none" aria-hidden focusable="false">
-        <line x1="2" y1="0" x2="2" y2="100" className="tm-flowstep__track" pathLength={1} />
-        <line x1="2" y1="0" x2="2" y2="100" className="tm-flowstep__fill" pathLength={1} strokeDasharray="1 1" strokeDashoffset={offset} />
+        <line x1="2" y1="0" x2="2" y2="100" className="tm-flowstep__track" />
+        <motion.line x1="2" y1="0" x2="2" y2="0" className="tm-flowstep__fill" initial={false} animate={{ y2: progress * 100 }} transition={transition} />
       </svg>
     </>
   );
@@ -179,7 +183,7 @@ export function FlowStepper({ steps }: { steps: FlowStep[] }) {
  * live from the indexer (or, on fallback, verbatim from the recorded
  * snapshot). See lib/live.ts.
  */
-export function TxChip({ hash, height, label, outcome }: { hash: string; height?: number; label?: string; outcome: string }) {
+export function TxChip({ hash, height, label, outcome, outcomeTone = 'live' }: { hash: string; height?: number; label?: string; outcome: string; outcomeTone?: 'live' | 'recorded' }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -197,7 +201,7 @@ export function TxChip({ hash, height, label, outcome }: { hash: string; height?
         {shortHash(hash)}
       </a>
       {typeof height === 'number' && <span className="tm-txchip__meta">block {height.toLocaleString('en-US')}</span>}
-      <span className="tm-tag tm-tag--live tm-txchip__outcome">{outcome}</span>
+      <span className={`tm-tag ${outcomeTone === 'live' ? 'tm-tag--live' : 'tm-tag--recorded'} tm-txchip__outcome`}>{outcome}</span>
       <button type="button" onClick={() => void copy()} className="tm-txchip__copy" data-testid="tx-copy">
         {copied ? 'Copied' : 'Copy hash'}
       </button>
