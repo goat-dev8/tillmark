@@ -130,7 +130,7 @@ export function HeroDiagram() {
             <div><dt>Gas est.</dt><dd>~611k</dd></div>
             <div><dt>Receipt</dt><dd>Paid event</dd></div>
           </dl>
-          <p className="tm-hero-mini__note">After you pay, the Paid event is the receipt — live pay by the same merchant key: 0.01 QOR · gas 606,066 · tx <a className="tm-mono" href="https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267" target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820<br /><span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+          <p className="tm-hero-mini__note">After you pay, the Paid event is the receipt — a live pay of a different invoice by the same merchant key (not the demo invoice): 0.01 QOR · gas 606,066 · tx <a className="tm-mono" href="https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267" target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820<br /><span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
         </NodeCard>
       </div>
       <motion.div className="tm-hero-tamper"

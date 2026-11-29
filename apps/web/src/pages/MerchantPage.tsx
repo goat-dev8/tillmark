@@ -26,8 +26,7 @@ import {
   type MerchantRecord,
 } from '../lib/chain';
 import {
-  PROBE_GATED_NOTE,
-  SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE,
+  SIGN_ARBITRARY_LIVE_NOTE,
   signArbitraryWithQorex,
 } from '../lib/qorexNative';
 
@@ -42,13 +41,16 @@ import {
  *    the signature is published to the invoice server (which verifies it
  *    over the prefixed bytes before storing) → QR with the short URL.
  *
- * PROBE-GATED: both steps need signArbitrary, and the live day-1 probe A
- * has not passed yet (the installed types say this QoreX build refuses it
- * with "signArbitrary not yet supported"). A refusal is shown as the human
- * message below, the page stays usable, and the CLI signer
+ * LIVE: signArbitrary works — day-1 probe A passed 29 Nov 2026 (4,627-byte
+ * ML-DSA-87 signature verified on chain with pqcVerify), and the merchant
+ * flow was re-verified live with the real QoreX wallet in test loop 1 the
+ * same day (the earlier 64-byte failure was the page reading the classical
+ * half of QoreX's hybrid return object instead of pq.signature — fixed in
+ * lib/qorexNative.ts). A QoreX build that still refuses answers with
+ * "signArbitrary not yet supported" and is shown the human message below;
+ * the page stays usable, and the CLI signer
  * (tillmark sign-registration / sign-invoice) signs the same bytes today.
- * Nothing on this page claims the QoreX signing flow works until probe A
- * passes. The merchant page never gets the in-browser payer wallet: it is
+ * The merchant page never gets the in-browser payer wallet: it is
  * payer-only, and merchant invoices are signed in QoreX/CLI.
  */
 
@@ -261,7 +263,7 @@ export function MerchantPage() {
       <h1>Merchant — register your shop, sign invoices</h1>
       <p className="tm-lead">QoreX signs, the chain verifies. Your shop name and every invoice are bound to your PQ key with a real ML-DSA-87 signature — nothing is held in this page.</p>
       <p className="tm-notice" role="status" data-testid="probe-gated-banner">
-        <strong>PROBE-GATED.</strong> {PROBE_GATED_NOTE} {SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE}
+        <strong>LIVE.</strong> {SIGN_ARBITRARY_LIVE_NOTE}
       </p>
       <WalletConnect variant="full" />
 
@@ -293,7 +295,7 @@ export function MerchantPage() {
       </section>
 
       <section aria-label="New invoice">
-        <h2>2 · New invoice <strong>PROBE-GATED</strong></h2>
+        <h2>2 · New invoice</h2>
         <p className="tm-form__note">QoreX signs the canonical invoice message. The signature (4,627 bytes) never goes in the QR — the QR carries the short URL, and the payer fetches the signature from the invoice server.</p>
         <form onSubmit={(e) => void createInvoice(e)} className="tm-form" aria-label="New invoice">
           <label>Payee address (who gets paid)<input value={invForm.payee} onChange={(e) => setInvForm({ ...invForm, payee: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" /><span>{invErrors.payee}</span></label>

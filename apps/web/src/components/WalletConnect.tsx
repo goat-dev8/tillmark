@@ -339,6 +339,13 @@ export function WalletConnect({ variant = 'full', browserWallet = 'none' }: {
             QoreX shows you exactly what you sign before you approve.
           </p>
         )}
+        {variant === 'full' && (
+          <p className="tm-form__note" data-testid="wallet-metamask-warning-note">
+            MetaMask currently flags this testnet deployment as “malicious” — a false positive, reported to MetaMask Support (see docs/METAMASK_FLAG.md in the repo).
+            This site never asks for token approvals or unlimited spending, never requests your accounts until you press Connect, and shows you the exact message before any signature.
+            If MetaMask warns you, choose “Continue at your own risk” → “Connect anyway”, then acknowledge the same warning on the Diana network prompt.
+          </p>
+        )}
         {error && <p className="tm-notice" role="alert">{error}</p>}
         {variant === 'full' && browserWallet === 'payer' && <BrowserWalletPanel />}
       </div>

@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CONTRACT_ADDRESS, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, shortHash } from '../lib/chain';
+import { CONTRACT_ADDRESS, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, fetchPaidOnChain, shortHash } from '../lib/chain';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
 
 /** Live receipts from the v2 contract's own test run (29 Nov 2026,
  *  docs/DEPLOY.md) — team test runs, not outside users. */
 const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
-  { label: 'Genuine pay — 0.01 QOR, Paid event emitted, paid() = true', tx: '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', block: 10954820, outcome: 'Paid · status 1' },
+  { label: 'Genuine pay of a different invoice — 0.01 QOR, Paid event emitted, paid() = true (Paid-event digest 0x942e…, not the demo digest)', tx: '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', block: 10954820, outcome: 'Paid · status 1' },
   { label: 'Swapped payee — reverted BadMerchantSignature, no funds moved', tx: '0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b', block: 10954822, outcome: 'Reverted · status 0' },
   { label: 'Replay of the paid invoice — reverted, invoice already paid', tx: '0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492', block: 10954826, outcome: 'Reverted · status 0' },
   { label: 'Expired invoice — reverted, invoice expired', tx: '0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8', block: 10954829, outcome: 'Reverted · status 0' },
@@ -21,6 +21,16 @@ export function CheckPage() {
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Live paid state for the demo invoice — read from the chain, never
+  // assumed: a demo invoice paid live must read Paid here too (T-3).
+  const [demoPaid, setDemoPaid] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPaidOnChain(DEMO_DIGEST)
+      .then((p) => { if (!cancelled) setDemoPaid(p); })
+      .catch(() => { if (!cancelled) setDemoPaid(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   async function copyDigest() {
     try { await navigator.clipboard.writeText(demoDigest); setCopied(true); setTimeout(() => setCopied(false), 2000); }
@@ -88,7 +98,8 @@ export function CheckPage() {
           <p>Demo invoice message digest (keccak256 of the canonical message):</p>
           <p className="tm-mono tm-break">{digest}</p>
           <p>Signature for this message: <span className="tm-mono">{shortHash(`0x${DEMO_SIGNATURE_HEX.slice(0, 64)}`)}…</span> (4,627 bytes, in the repo fixture) <Tag kind="RECORDED" /></p>
-          <InvoiceReceipt body={DEMO_INVOICE} status="Unpaid" />
+          <InvoiceReceipt body={DEMO_INVOICE} status={demoPaid === true ? 'Paid' : 'Unpaid'} />
+          {demoPaid === true && <p className="tm-notice" role="status">This demo invoice is already paid on chain — paid() is true for its digest. The tamper demo still works: the swapped-payee body has a different digest, so its refusal is the signature check, not the replay check.</p>}
           <p><a href={explorerTx(digest!)} target="_blank" rel="noreferrer">Open this hash in the explorer</a> — it is a digest, not a transaction; the explorer will show no transaction for it, which is itself the honest answer until real receipts exist.</p>
         </div>
       )}

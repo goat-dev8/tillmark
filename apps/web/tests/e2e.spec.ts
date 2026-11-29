@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// The demo fixture rotates (demo-001 was paid live 29 Nov 2026), so tests
+// read its digest and expiry from the repo fixture instead of hardcoding them.
+const DEMO_FIXTURE = JSON.parse(
+  readFileSync(new URL('../src/lib/signatureFixture.json', import.meta.url), 'utf8'),
+) as { digest: string; expiryBlock: number };
 
 // The sandbox egress proxy blocks Chromium's direct calls to the Diana RPC,
 // so tests fulfil them with canned chain answers (chain 9800, a fixed block).
@@ -138,7 +145,7 @@ test('/check verifies the real demo digest (keccak256, not SHA-256)', async ({ p
   await page.getByRole('button', { name: 'Try the demo invoice digest' }).click();
   await expect(page.getByTestId('check-result')).toBeVisible();
   await expect(page.getByTestId('check-result')).toContainText('keccak256 of the canonical message');
-  await expect(page.getByTestId('check-result')).toContainText('0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e');
+  await expect(page.getByTestId('check-result')).toContainText(DEMO_FIXTURE.digest);
 });
 
 test('payer phones are real device frames with notch + status bar', async ({ page }) => {
@@ -273,7 +280,7 @@ test('dashboard: demo pay link is truncated, block note is spaced text', async (
   // with the same class above the form.
   const note = await page.locator('form[aria-label="Create invoice"] .tm-form__note').first().textContent();
   expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
-  await expect(panel).toContainText('Demo expiry is block 12,954,863');
+  await expect(panel).toContainText(`Demo expiry is block ${DEMO_FIXTURE.expiryBlock.toLocaleString('en-US')}`);
 });
 
 test('hero art: signature landscape is painted from the real signature, inside a browser frame', async ({ page }) => {

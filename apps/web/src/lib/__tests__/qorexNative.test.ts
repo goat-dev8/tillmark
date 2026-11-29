@@ -75,9 +75,11 @@ describe('qorBech32ToEvmAddress', () => {
   });
 });
 
-describe('normalizeQorexSignature — the return shape is unknowable until probe A', () => {
+describe('normalizeQorexSignature — the hybrid shape proven live by probe A', () => {
   const sig4627 = new Uint8Array(4627).fill(0xab);
   const sigHex = `0x${'ab'.repeat(4627)}`;
+  const sig4627b64 = Buffer.from(sig4627).toString('base64');
+  const sig64b64 = Buffer.from(new Uint8Array(64).fill(0xcd)).toString('base64');
   it('accepts 0x hex, a Uint8Array, and a { signature } wrapper', () => {
     expect(normalizeQorexSignature(sigHex)).toBe(sigHex);
     expect(normalizeQorexSignature(sig4627)).toBe(sigHex);
@@ -87,10 +89,32 @@ describe('normalizeQorexSignature — the return shape is unknowable until probe
     const b64 = Buffer.from(sig4627).toString('base64');
     expect(normalizeQorexSignature({ signature: b64 })).toBe(sigHex);
   });
+  it('takes pq.signature from the live hybrid object, not the 64-byte top-level signature', () => {
+    // The exact shape QoreX returned live (probe A, coin-118; test loop 1,
+    // coin-60): top-level `signature` is the classical 64-byte half.
+    const hybrid = {
+      signatureType: 'ml-dsa-87-hybrid',
+      classical: { keyType: 'secp256k1', publicKey: 'A+5OY0zE7YPYjAF7utO6ZbvPgqL8Dri+yb9ssI2qxdgB', signature: sig64b64 },
+      pq: { algorithmId: 1, signature: sig4627b64 },
+      pub_key: { type: 'tendermint/PubKeySecp256k1', value: 'A+5OY0zE7YPYjAF7utO6ZbvPgqL8Dri+yb9ssI2qxdgB' },
+      signature: sig64b64,
+    };
+    expect(normalizeQorexSignature(hybrid)).toBe(sigHex);
+  });
   it('rejects a wrong-length signature and an unknown shape', () => {
     expect(() => normalizeQorexSignature(new Uint8Array(64))).toThrow(/4627/);
     expect(() => normalizeQorexSignature({ signature: 'aa' })).toThrow(/does not recognise|4627/);
     expect(() => normalizeQorexSignature(42)).toThrow(/does not recognise/);
+  });
+  it('says plainly when only the classical half came back (no pq field)', () => {
+    const classicalOnly = {
+      signatureType: 'ml-dsa-87-hybrid',
+      classical: { keyType: 'secp256k1', signature: sig64b64 },
+      signature: sig64b64,
+    };
+    expect(() => normalizeQorexSignature(classicalOnly)).toThrow(
+      /64-byte signature, expected 4627.*classical half.*pq\.signature/,
+    );
   });
 });
 
@@ -116,7 +140,7 @@ describe('signArbitraryWithQorex — defensive Pattern A signing', () => {
     expect(out.signatureHex).toBe(`0x${'ab'.repeat(4627)}`);
   });
 
-  it('turns the documented refusal into the human PROBE-GATED message', async () => {
+  it('turns the documented refusal into the human signArbitrary-refusal message', async () => {
     stubWindow(fakeNative({
       signArbitrary: vi.fn(async () => { throw new Error('QoreX: signArbitrary not yet supported'); }),
     }));

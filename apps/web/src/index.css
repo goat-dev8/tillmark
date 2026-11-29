@@ -238,9 +238,21 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-list { list-style: none; padding: 0; display: grid; gap: 8px; }
 .tm-list a { display: block; padding: 12px 14px; border: 1px solid rgba(27, 24, 21, 0.3); border-radius: 10px; text-decoration: none; color: var(--tm-ink); overflow-wrap: anywhere; }
 /* display:grid blockifies the <li>s, which drops their native markers
- * (an <ol> with no visible numbers). A CSS counter restores them. */
-.tm-steps { display: grid; gap: 16px; padding-left: 0; counter-reset: tm-step; }
-.tm-steps li { padding: 8px 0 8px 28px; counter-increment: tm-step; position: relative; }
+ * (an <ol> with no visible numbers). A CSS counter restores them.
+ * T-5 (test loop 1): a single-column grid track defaults to `auto`, which
+ * sizes to the longest unbreakable run — the mono fixture path, the RPC
+ * URL and the explorer URL on /judges widened the track to 427px on a
+ * 390px phone. `minmax(0, 1fr)` lets the track shrink to the container
+ * and `overflow-wrap: anywhere` breaks the long strings inside it. */
+.tm-steps { display: grid; gap: 16px; padding-left: 0; counter-reset: tm-step; grid-template-columns: minmax(0, 1fr); }
+.tm-steps li { padding: 8px 0 8px 28px; counter-increment: tm-step; position: relative; min-width: 0; overflow-wrap: anywhere; }
+/* Same treatment for the other long-string carriers on a page: mono
+ * addresses/hashes/URLs and the notice boxes that hold them. Prose is
+ * unaffected — `anywhere` only breaks a run that has no break opportunity. */
+.tm-page .tm-mono, .tm-page a { overflow-wrap: anywhere; }
+.tm-page .tm-notice { overflow-wrap: anywhere; }
+.tm-fastpath__steps { grid-template-columns: minmax(0, 1fr); }
+.tm-fastpath__steps li { min-width: 0; overflow-wrap: anywhere; }
 .tm-steps li::before { content: counter(tm-step) "."; position: absolute; left: 0; top: 8px; font-weight: 700; }
 
 /* confirm sheet */
@@ -376,7 +388,7 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-hero-node__num { position: absolute; top: -13px; left: 16px; width: 26px; height: 26px; border-radius: 50%; background: var(--tm-tillbright); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .tm-hero-node h3 { margin: 4px 0 2px; font-size: 1.05rem; color: var(--tm-surface); }
 .tm-hero-node__sub { margin: 0 0 12px; font-size: 13px; color: #CFC8BC; }
-.tm-hero-node__body { display: grid; gap: 10px; justify-items: center; align-content: space-between; flex: 1; text-align: center; }
+.tm-hero-node__body { display: grid; gap: 10px; justify-items: center; align-content: start; flex: 1; text-align: center; }
 .tm-hero-sig { margin: 0; font-size: 11px; line-height: 1.6; color: #CFC8BC; word-break: break-all; }
 .tm-hero-qr-cap { margin: 0; font-size: 12px; color: #CFC8BC; }
 .tm-hero-mini { display: grid; gap: 6px; margin: 0; width: 100%; text-align: left; }

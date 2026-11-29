@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// Merchant page (Pattern A, PROBE-GATED): register shop + sign invoices
+// Merchant page (Pattern A, LIVE signArbitrary): register shop + sign invoices
 // through QoreX signArbitrary. The sandbox has no real QoreX extension, so
 // tests use a fake native lane — one that refuses signArbitrary exactly the
 // way the installed types say current builds do, and one that returns a
@@ -72,11 +72,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('merchant page shows the PROBE-GATED banner and the register form', async ({ page }) => {
+test('merchant page shows the LIVE signArbitrary banner and the register form', async ({ page }) => {
   await page.goto('/merchant?nolenis', { waitUntil: 'networkidle' });
   const merchant = page.getByTestId('merchant-page');
   await expect(merchant).toBeVisible();
-  await expect(page.getByTestId('probe-gated-banner')).toContainText('PROBE-GATED');
+  await expect(page.getByTestId('probe-gated-banner')).toContainText('LIVE');
   await expect(page.getByTestId('probe-gated-banner')).toContainText('day-1 probe');
   await expect(merchant.getByText('Register shop', { exact: false }).first()).toBeVisible();
   await expect(merchant.getByText('New invoice', { exact: false }).first()).toBeVisible();

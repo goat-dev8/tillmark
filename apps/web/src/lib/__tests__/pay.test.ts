@@ -37,7 +37,7 @@ describe('keccak256 (js-sha3, checked against ethers vectors)', () => {
     expect(keccak256BytesHex(new TextEncoder().encode('test'))).toBe(keccak256Hex('test'));
   });
   it('orderIdHash of the demo order id matches the fixture', () => {
-    expect(canonicalOrderIdHash('demo-001')).toBe(DEMO_CANONICAL.orderIdHash);
+    expect(canonicalOrderIdHash(DEMO_CANONICAL.orderId)).toBe(DEMO_CANONICAL.orderIdHash);
   });
 });
 
@@ -49,8 +49,11 @@ describe('canonical message + digest (must match the contract rebuild)', () => {
     expect(canonicalInvoiceDigest(DEMO_CANONICAL)).toBe(DEMO_DIGEST);
   });
   it('encodes the canonical JSON in fixed key order', () => {
-    expect(encodeCanonicalInvoiceBody(DEMO_CANONICAL)).toBe(
-      '{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"demo-001","orderIdHash":"0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22","expiryBlock":12954863,"nonce":"3207232306"}',
+    // Built from the fixture fields (not hardcoded): the fixture rotates
+    // when it is paid and the JSON must track it.
+    const b = DEMO_CANONICAL;
+    expect(encodeCanonicalInvoiceBody(b)).toBe(
+      `{"version":"tillmark-invoice-v1","chainId":9800,"contract":"${b.contract}","merchant":"${b.merchant}","payee":"${b.payee}","amount":"${b.amount}","denom":"uqor","orderId":"${b.orderId}","orderIdHash":"${b.orderIdHash}","expiryBlock":${b.expiryBlock},"nonce":"${b.nonce}"}`,
     );
   });
   it('the fixture signature is exactly 4,627 bytes and the pubkey 2,592', () => {
@@ -62,7 +65,7 @@ describe('canonical message + digest (must match the contract rebuild)', () => {
 describe('QR payload + digest verification', () => {
   const payload = buildQrPayload({
     id: DEMO_DIGEST.slice(2, 18),
-    url: 'https://example.invalid/i/8dc0ffd431da6302',
+    url: `https://example.invalid/i/${DEMO_DIGEST.slice(2, 18)}`,
     digest: DEMO_DIGEST,
     body: DEMO_CANONICAL,
   });
@@ -82,7 +85,7 @@ describe('QR payload + digest verification', () => {
     expect(verifyQrPayload(wrongDigest).ok).toBe(false);
   });
   it('rejects an orderId that does not hash to orderIdHash', () => {
-    const tampered = { ...payload, body: { ...payload.body, orderId: 'demo-002' } };
+    const tampered = { ...payload, body: { ...payload.body, orderId: 'demo-999' } };
     const check = verifyQrPayload(tampered);
     expect(check.ok).toBe(false);
   });
@@ -106,7 +109,7 @@ describe('pay calldata (checked against ethers encoding)', () => {
     const data = buildPayCalldata(encodeCanonicalInvoiceBody(DEMO_CANONICAL), `0x${DEMO_SIGNATURE_HEX}`);
     expect(data.startsWith('0x52fb49ce')).toBe(true);
     expect(data).toContain(DEMO_SIGNATURE_HEX.slice(0, 64));
-    expect(data).toContain([...new TextEncoder().encode('demo-001')].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    expect(data).toContain([...new TextEncoder().encode(DEMO_CANONICAL.orderId)].map((b) => b.toString(16).padStart(2, '0')).join(''));
   });
 });
 

@@ -87,6 +87,11 @@ export function PayPage() {
   const [blockNow, setBlockNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: 'paid' | 'refused'; text: string; txHash?: string } | null>(null);
+  // Live paid state, re-read from the chain on load and whenever the wallet
+  // or network changes — a fresh load must never show "Unpaid" for an
+  // invoice the chain already marks paid (test loop 1, T-3). `null` means
+  // the read has not answered yet (or failed); it is never shown as Unpaid.
+  const [paidOnChain, setPaidOnChain] = useState<boolean | null>(null);
 
   const source = useMemo(() => parsePayId(id), [id]);
   const body: CanonicalInvoiceBody | null = source.kind === 'demo' || source.kind === 'qr' ? source.body : null;
@@ -165,6 +170,25 @@ export function PayPage() {
     return () => { cancelled = true; };
   }, [body]);
 
+  // Paid state is about the invoice as signed (the original digest), never
+  // the tampered view — the tampered body has a different digest and its
+  // own paid[] slot, which is always false.
+  useEffect(() => {
+    if (!digest) {
+      setPaidOnChain(null);
+      return;
+    }
+    let cancelled = false;
+    setPaidOnChain(null);
+    fetchPaidOnChain(digest)
+      .then((p) => { if (!cancelled) setPaidOnChain(p); })
+      .catch(() => { if (!cancelled) setPaidOnChain(null); });
+    return () => { cancelled = true; };
+    // Re-read when the wallet or network changes: a pay from another tab
+    // or wallet must be picked up without a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [digest, wallet.address, wallet.chainId]);
+
   const keyGood = keyStatus.registered && keyStatus.algorithmId === 1 && keyStatus.possessionProven === true && keyStatus.pubkeyBytes === ML_DSA_87_PUBKEY_BYTES;
   // A failed READ must never be reported as "no registered key" — that is
   // a false negative (the merchant IS registered; the RPC just did not
@@ -206,6 +230,13 @@ export function PayPage() {
     }
     if (expired) {
       setResult({ kind: 'refused', text: `Not sent: this invoice expired at block ${shownBody.expiryBlock} (chain is at ${blockNow}). The checkout contract would revert with "invoice expired".` });
+      return;
+    }
+    // Already paid on chain (re-read on load — never trust the first paint).
+    // The tampered view is exempt: its digest differs, so its paid[] slot
+    // is false and the refusal it demonstrates is the signature check.
+    if (paidOnChain === true && !tampered) {
+      setResult({ kind: 'refused', text: 'Not sent: this invoice is already paid on chain — paid() is true for its digest. Nothing was broadcast, so no gas was spent.' });
       return;
     }
     // The live on-chain check already said the signature does not verify
@@ -280,10 +311,11 @@ export function PayPage() {
       });
       localStorage.setItem('tm-tried-demo', '1');
       if (out.status === 1) {
-        const paidOnChain = await fetchPaidOnChain(digest);
+        const paidOnChainNow = await fetchPaidOnChain(digest);
+        if (paidOnChainNow) setPaidOnChain(true);
         setResult({
           kind: 'paid',
-          text: `Paid on chain — Paid event emitted for invoice ${shortHash(digest)}${paidOnChain ? '; paid() confirmed on chain' : ''} (block ${out.blockNumber}). The merchant received ${fromWei(BigInt(shownBody.amount))} QOR (testnet).`,
+          text: `Paid on chain — Paid event emitted for invoice ${shortHash(digest)}${paidOnChainNow ? '; paid() confirmed on chain' : ''} (block ${out.blockNumber}). The merchant received ${fromWei(BigInt(shownBody.amount))} QOR (testnet).`,
           txHash: out.hash,
         });
       } else if (out.status === 0) {
@@ -303,6 +335,9 @@ export function PayPage() {
       const err = e as Error & { revertReason?: string };
       if (err.revertReason) {
         // Preflight refusal: the chain would revert, so nothing was sent.
+        // An "already paid" refusal also updates the live paid state, so
+        // the receipt stops saying Unpaid.
+        if (/already paid/i.test(err.revertReason)) setPaidOnChain(true);
         setResult({ kind: 'refused', text: `Refused — ${err.revertReason}. Nothing was broadcast, so no gas was spent.` });
       } else {
         setWalletError(err instanceof Error ? err.message : 'Payment failed.');
@@ -336,15 +371,24 @@ export function PayPage() {
   const payUrl = source.kind === 'demo'
     ? `${location.origin}/pay/demo`
     : encodePayLink(source.qr);
+  // The receipt shows the live chain state, not the last attempt: a paid
+  // invoice reads Paid on a fresh load, before anyone presses Pay.
+  const receiptStatus = result?.kind === 'paid' || paidOnChain === true
+    ? 'Paid'
+    : result?.kind === 'refused' ? 'Refused' : 'Unpaid';
+  // A paid invoice cannot be paid again — except the tampered view, whose
+  // digest is different and whose revert is the demo.
+  const payDisabled = busy || (paidOnChain === true && !tampered);
   return (
     <div className="tm-page" data-testid="pay-page">
       <h1>Pay this invoice</h1>
       <p className="tm-lead">Read everything below before you pay. If any line is wrong, do not pay.</p>
       <div className="tm-pay__grid">
         <div>
-          <InvoiceReceipt body={displayBody} status={result?.kind === 'paid' ? 'Paid' : result?.kind === 'refused' ? 'Refused' : 'Unpaid'} />
+          <InvoiceReceipt body={displayBody} status={receiptStatus} />
           {source.kind === 'demo' && <p className="tm-pay__demo-note">Demo fixture: merchant and payee are the same address — this is a self-pay test invoice, so anyone can try the flow without a second account. A real invoice pays a different address.</p>}
           <p>Digest: <span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body and matched against the QR before any payment. <Tag kind="RECORDED" title="Digest of the recorded demo invoice" /></p>
+          <p className="tm-pay__keyline" data-testid="paid-state">Paid on chain: {paidOnChain === null ? <>reading paid() from the chain…</> : paidOnChain ? <>yes — paid() is true for this invoice digest, so it cannot be paid again <Tag kind="LIVE" /></> : <>no — paid() is false for this invoice digest <Tag kind="LIVE" /></>}.</p>
           <p className="tm-pay__keyline">Merchant key: {keyStatus.pending ? <>loading from the chain…</> : keyStatus.error ? <>could not be read from the chain — {keyStatus.error}. The pay stays blocked until the chain answers. <Tag kind="RECORDED" /></> : keyGood ? <>registered · ML-DSA-87 · PoP-proven <Tag kind="LIVE" /></> : <>{keyProblem} <Tag kind="RECORDED" /></>}.</p>
           <p className="tm-pay__keyline">Merchant shop: {merchantRecord === null ? <>loading from the chain…</> : merchantRecord.state === 'found' ? <>{`“${merchantRecord.name}”`} — registered on chain, payout {shortAddr(merchantRecord.payout!)} <Tag kind="LIVE" /></> : merchantRecord.state === 'not-registered' ? <>not in the Tillmark merchant registry (naming only — the invoice still verifies by key) <Tag kind="RECORDED" /></> : <>registry read unavailable — {merchantRecord.note} <Tag kind="RECORDED" /></>}.</p>
           <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="RECORDED" title="Signature bytes fetched for this invoice" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
@@ -367,7 +411,7 @@ export function PayPage() {
           </div>
           <div className="tm-pay__actions">
             <WalletConnect variant="full" browserWallet="payer" />
-            <button className="tm-btn tm-btn--primary" data-testid="pay-button" disabled={busy} onClick={() => void pay()}><span>{busy ? 'Waiting for the chain…' : `Pay ${fromWei(BigInt(shownBody!.amount))} QOR`}</span></button>
+            <button className="tm-btn tm-btn--primary" data-testid="pay-button" disabled={payDisabled} onClick={() => void pay()}><span>{busy ? 'Waiting for the chain…' : paidOnChain === true && !tampered ? 'Already paid on chain' : `Pay ${fromWei(BigInt(shownBody!.amount))} QOR`}</span></button>
             <button
               className="tm-btn tm-btn--danger"
               data-testid="demo-malware-button"

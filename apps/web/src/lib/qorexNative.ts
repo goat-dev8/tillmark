@@ -9,19 +9,28 @@
  * never in the page, so Tillmark shows the signed message and the account
  * it was signed as, and verifies nothing in the browser.
  *
- * Honest limits, from the helper's own types: `signArbitrary` is "present
- * but refused in current builds" of QoreX, so the call can answer
- * "QoreX: signArbitrary not yet supported" before any prompt. The UI treats
- * that as "this build doesn't offer it yet", not as a failure of the page.
+ * LIVE (29 Nov 2026, day-1 probe A + real-wallet test loop 1): signArbitrary
+ * WORKS from QoreX. It returns the hybrid object
+ *   { signatureType: 'ml-dsa-87-hybrid',
+ *     classical: { keyType, publicKey, signature: base64, 64 bytes },
+ *     pq: { algorithmId: 1, signature: base64, 4627 bytes },
+ *     pub_key: {...}, signature: base64, 64 bytes }
+ * The ML-DSA-87 half is `pq.signature`. The top-level `signature` is the
+ * CLASSICAL 64-byte half — taking it as the invoice signature was the
+ * test-loop-1 merchant-signing failure ("QoreX returned a 64-byte
+ * signature"). `normalizeQorexSignature` below takes `pq.signature` first
+ * and only falls back to a top-level signature when it is itself 4627
+ * bytes. The coin-60 (Ethereum) account returns the same hybrid shape:
+ * verified live for qor1h8zf7… (the deployer account) — pqcVerify over the
+ * prefixed message is TRUE for the pq half, FALSE for the classical half
+ * and FALSE for a tampered message.
+ *
+ * One honest limit remains: the signature only pays when the merchant key
+ * is PoP-proven on chain (the contract requires it). A merchant whose key
+ * is registered without proof of possession gets a valid pqcVerify but a
+ * `verify()` of valid=false — the merchant page shows that plainly.
  * The extension can also inject a few moments after the page loads, so the
  * native provider is polled for ~1.5s instead of read once.
- *
- * PROBE-GATED: every flow that needs signArbitrary (merchant registration,
- * invoice signing through QoreX) is gated on the live day-1 probe A
- * (probes/day1-probe.html + ProbeVerifier 0xd54575191095b863459119E7b853Dad50E569241).
- * Until probe A passes from the real QoreX extension, `signArbitraryWithQorex`
- * below turns the refusal into a human message, the rest of the app keeps
- * working, and nothing claims the QoreX signing flow works.
  */
 import { bech32 } from '@scure/base';
 import { getQorexNative, type QorexNativeProvider } from '@qorechain/qorex-types';
@@ -33,17 +42,25 @@ export const SIGN_ARBITRARY_PREFIX = 'qorechain-msg-v1|qorechain-diana|';
 /** ML-DSA-87 signature length in bytes (4627). */
 export const ML_DSA_87_SIGNATURE_BYTES = 4627;
 
-/** Shown wherever a flow needs signArbitrary and this QoreX build refuses it. */
+/** Shown wherever a flow needs signArbitrary and this QoreX build refuses it.
+ *  Some older builds refuse with "QoreX: signArbitrary not yet supported";
+ *  the current build signs (see the header note) — this message is only for
+ *  a build that still refuses. */
 export const SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE =
   'This QoreX build doesn\u2019t offer message signing yet — it refuses with \u2018QoreX: signArbitrary not yet supported\u2019. ' +
-  'Merchant registration and invoice signing through QoreX are waiting on the live day-1 probe, so they are not available right now. ' +
-  'Everything else on this page still works, and the CLI signer (tillmark sign-invoice / sign-registration) signs the same bytes today.';
+  'Merchant registration and invoice signing through QoreX are not available in this build. ' +
+  'Everything else on this page still works, and the CLI signer (tillmark sign-invoice / sign-registration) signs the same bytes today. ' +
+  'day-1 probe A verified that a QoreX build which offers signArbitrary returns a 4,627-byte ML-DSA-87 signature — this build is an older one.';
 
-/** PROBE-GATED banner text for every flow that depends on signArbitrary. */
-export const PROBE_GATED_NOTE =
-  'PROBE-GATED — this step needs QoreX signArbitrary, and the live day-1 probe has not passed yet. ' +
-  'If QoreX refuses, that is the expected result for now: the page stays usable and the CLI signer covers the same step. ' +
-  'Nothing here claims the QoreX signing flow works until probe A passes.';
+/** Live-note for every flow that depends on signArbitrary: probe A passed
+ *  29 Nov 2026 (4,627-byte ML-DSA-87 signature, verified on chain with
+ *  pqcVerify), and the merchant flow was re-verified live in real-wallet
+ *  test loop 1 the same day. */
+export const SIGN_ARBITRARY_LIVE_NOTE =
+  'LIVE — QoreX signArbitrary verified 29 Nov 2026 (day-1 probe A): a 4,627-byte ML-DSA-87 signature, ' +
+  'verified on chain with pqcVerify (and rejected for a tampered message). ' +
+  'QoreX shows the exact message before you approve; the signature never leaves this page except to the invoice server. ' +
+  'If this QoreX build refuses instead, the CLI signer covers the same step.';
 
 /** True when an error is QoreX refusing signArbitrary in this build. */
 export function isSignArbitraryNotSupportedError(e: unknown): boolean {
@@ -71,18 +88,36 @@ export function qorBech32ToEvmAddress(bech32Address: string): string {
 }
 
 /** Normalize whatever a QoreX build returns from signArbitrary to 0x hex.
- *  The return shape is NOT in the published types (signArbitrary is typed
- *  Promise<never>) and can only be known once probe A passes, so this
- *  accepts the plausible shapes — a 0x hex string, a base64 string, a
- *  Uint8Array / number[] of 4627 bytes, or { signature } in any of those —
- *  and rejects anything else (or a wrong length) with a human error instead
- *  of passing a bad signature on.
+ *  The return shape is the hybrid object proven live by probe A
+ *  (29 Nov 2026) and re-proven for the coin-60 account in test loop 1:
+ *    { signatureType: 'ml-dsa-87-hybrid',
+ *      classical: { signature: base64, 64 bytes },
+ *      pq: { algorithmId: 1, signature: base64, 4627 bytes },
+ *      pub_key: {...}, signature: base64, 64 bytes }
+ *  The ML-DSA-87 half is `pq.signature` — it is what the contract verifies.
+ *  The top-level `signature` is the CLASSICAL 64-byte half: taking it as
+ *  the invoice signature is the test-loop-1 failure, so it is only used
+ *  when it is itself 4627 bytes. A bare 0x hex string, base64 string,
+ *  Uint8Array / number[] of 4627 bytes, or { signature } in any of those
+ *  are still accepted; anything else (or a wrong length) is rejected with
+ *  a human error instead of passing a bad signature on.
  */
 export function normalizeQorexSignature(value: unknown): string {
+  // The hybrid object: prefer the ML-DSA-87 half, never the classical one.
+  const hybridPq =
+    value != null && typeof value === 'object'
+      ? (value as Record<string, unknown>).pq
+      : undefined;
+  const pqSignature =
+    hybridPq != null && typeof hybridPq === 'object'
+      ? (hybridPq as Record<string, unknown>).signature
+      : undefined;
   const raw: unknown =
-    value != null && typeof value === 'object' && 'signature' in (value as Record<string, unknown>)
-      ? (value as Record<string, unknown>).signature
-      : value;
+    pqSignature !== undefined
+      ? pqSignature
+      : value != null && typeof value === 'object' && 'signature' in (value as Record<string, unknown>)
+        ? (value as Record<string, unknown>).signature
+        : value;
   let bytes: Uint8Array;
   if (typeof raw === 'string') {
     const s = raw.trim();
@@ -92,8 +127,8 @@ export function normalizeQorexSignature(value: unknown): string {
       bytes = new Uint8Array(hex.length / 2);
       for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     } else if (/^[A-Za-z0-9+/]+={0,2}$/.test(s)) {
-      // Base64 (the StdSignature shape): atob works in browsers and in
-      // the vitest node environment; Buffer does not exist in browsers.
+      // Base64 (the StdSignature / hybrid shape): atob works in browsers
+      // and in the vitest node environment; Buffer does not exist in browsers.
       let bin: string;
       try {
         bin = atob(s);
@@ -113,8 +148,29 @@ export function normalizeQorexSignature(value: unknown): string {
     throw new Error('QoreX returned a signature in a shape this page does not recognise.');
   }
   if (bytes.length !== ML_DSA_87_SIGNATURE_BYTES) {
+    // A 64-byte answer is usually the classical half of the hybrid
+    // object, not a broken ML-DSA-87 signature — say so when the return
+    // object carries a classical half of the same bytes, so the next
+    // reader does not "fix" it by taking the top-level field again.
+    let classicalHint = '';
+    try {
+      const classicalSig =
+        value != null && typeof value === 'object'
+          ? (value as Record<string, unknown>).classical
+          : undefined;
+      const classicalRaw =
+        classicalSig != null && typeof classicalSig === 'object'
+          ? (classicalSig as Record<string, unknown>).signature
+          : undefined;
+      if (bytes.length === 64 && typeof classicalRaw === 'string' && pqSignature === undefined) {
+        classicalHint =
+          ' That is the classical half of QoreX\u2019s hybrid signature — the ML-DSA-87 half lives in pq.signature.';
+      }
+    } catch {
+      // The hint is best-effort; the length error is the answer.
+    }
     throw new Error(
-      `QoreX returned a ${bytes.length}-byte signature, expected ${ML_DSA_87_SIGNATURE_BYTES} bytes (ML-DSA-87). The signature was not used.`,
+      `QoreX returned a ${bytes.length}-byte signature, expected ${ML_DSA_87_SIGNATURE_BYTES} bytes (ML-DSA-87). The signature was not used.${classicalHint}`,
     );
   }
   return `0x${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
@@ -136,13 +192,16 @@ export interface QorexArbitrarySignature {
  * the signed bytes with "qorechain-msg-v1|qorechain-diana|" — the page
  * passes the data only, and the contract verifies prefix + data.
  *
- * Defensive by design: when this QoreX build refuses (the documented
- * conflict — docs say the capability exists, the installed types say it
- * rejects with "signArbitrary not yet supported"), the error is the human
- * SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE, not a raw code, and the caller
- * shows it while the rest of the app keeps working. A missing native lane,
- * a user-closed prompt, and an unrecognised signature shape are human
- * errors too. Nothing here ever claims the signature worked when it did not.
+ * The call already uses the native lane with the active account's bech32
+ * signer (the ML-DSA-87 lane): `enable` + `getKey` return the account
+ * QoreX signs as, and its ML-DSA-87 half is what `normalizeQorexSignature`
+ * extracts from the hybrid return object. A build that still refuses
+ * answers "QoreX: signArbitrary not yet supported" and the error is the
+ * human SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE, not a raw code, and the
+ * caller shows it while the rest of the app keeps working. A missing
+ * native lane, a user-closed prompt, and an unrecognised signature shape
+ * are human errors too. Nothing here ever claims the signature worked
+ * when it did not.
  */
 export async function signArbitraryWithQorex(args: {
   evmChainId: number | null;
@@ -161,9 +220,10 @@ export async function signArbitraryWithQorex(args: {
   const evmAddress = qorBech32ToEvmAddress(key.bech32Address);
   let result: unknown;
   try {
-    // Typed Promise<never> in @qorechain/qorex-types 0.1.0 ("present but
-    // refused in current builds") — call through a cast; a future build
-    // that supports it returns the signature instead of throwing.
+    // Typed Promise<never> in @qorechain/qorex-types 0.1.0 — call through
+    // a cast. The live build returns the hybrid object
+    // { signatureType, classical, pq, pub_key, signature }; see
+    // normalizeQorexSignature for how the ML-DSA-87 half is extracted.
     result = await (
       native.signArbitrary as unknown as (
         chainId: string,

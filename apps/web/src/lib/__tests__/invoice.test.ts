@@ -63,8 +63,11 @@ describe('zod invoice validation', () => {
 
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
+    // Built from the fixture fields (not hardcoded): the fixture rotates
+    // when it is paid (demo-001 -> demo-002, 29 Nov 2026) and the message
+    // must track it.
     expect(buildInvoiceMessage(BODY)).toBe(
-      'tillmark-invoice-v1|qorechain-diana|9800|0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12954863|3207232306',
+      `tillmark-invoice-v1|qorechain-diana|9800|${DEMO_CANONICAL.contract}|${DEMO_CANONICAL.merchant}|${DEMO_CANONICAL.payee}|${DEMO_CANONICAL.amount}|uqor|${DEMO_CANONICAL.orderIdHash}|${DEMO_CANONICAL.expiryBlock}|${DEMO_CANONICAL.nonce}`,
     );
   });
   it('the legacy rebuild is byte-identical to the signed fixture message', () => {
@@ -108,7 +111,7 @@ describe('dashboard-created invoices are canonical (keccak orderIdHash)', () => 
     return buildQrPayload({ id: digest.slice(2, 18), url: 'https://example.test/pay/x', digest, body });
   }
 
-  it('the demo fixture itself passes the same check (keccak256(demo-001))', () => {
+  it('the demo fixture itself passes the same check (keccak256 of its order id)', () => {
     expect(canonicalOrderIdHash(DEMO_CANONICAL.orderId)).toBe(DEMO_CANONICAL.orderIdHash);
     expect(verifyQrPayload(buildQrPayload({ id: DEMO_DIGEST.slice(2, 18), url: 'https://example.test/pay/demo', digest: DEMO_DIGEST, body: DEMO_CANONICAL }))).toEqual({ ok: true });
   });

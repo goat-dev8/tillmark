@@ -95,3 +95,40 @@ test('T-4: /judges step 0:30 matches what /pay/demo actually shows', async ({ pa
   expect(step).toContain('Key/Value rows');
   expect(step).toContain('raw canonical message');
 });
+
+test('T-5 (test loop 1): /judges fits 390px — no horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/judges?nolenis', { waitUntil: 'networkidle' });
+  const m = await page.evaluate(() => ({
+    docSW: document.documentElement.scrollWidth,
+    bodySW: document.body.scrollWidth,
+  }));
+  expect(m.docSW).toBeLessThanOrEqual(390);
+  expect(m.bodySW).toBeLessThanOrEqual(390);
+});
+
+test('T-3 (test loop 1): /pay/demo reads paid() on load — a paid invoice shows Paid and cannot be re-paid', async ({ page }) => {
+  // Answer paid(bytes32) = true for the demo digest; everything else keeps
+  // the canned answers from beforeEach (this route wins: registered later).
+  await page.route('https://evm-testnet.qore.host/**', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as { method?: string; id?: number; params?: [{ data?: string }] };
+    let result = '0x';
+    if (body.method === 'eth_chainId') result = '0x2648';
+    else if (body.method === 'eth_blockNumber') result = '0x493e00';
+    else if (body.method === 'eth_call' && (body.params?.[0]?.data ?? '').startsWith('0xadd89bb2')) {
+      result = `0x${'0'.repeat(63)}1`; // paid() = true
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }) });
+  });
+  await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('paid-state')).toContainText('paid() is true');
+  // The receipt shows the live chain state, not the last attempt.
+  await expect(page.locator('.tm-receipt').first()).toContainText('Paid');
+  const payBtn = page.getByTestId('pay-button');
+  await expect(payBtn).toBeDisabled();
+  await expect(payBtn).toContainText('Already paid on chain');
+  // The tampered view is exempt: its digest differs, so the demo still
+  // arms the revert path on a paid fixture.
+  await page.getByTestId('demo-malware-button').click();
+  await expect(payBtn).toBeEnabled();
+});

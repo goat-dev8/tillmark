@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// The demo fixture rotates (demo-001 was paid live 29 Nov 2026); the canned
+// Paid-event log below carries the current fixture digest, not a stale one.
+const DEMO_FIXTURE = JSON.parse(
+  readFileSync(new URL('../src/lib/signatureFixture.json', import.meta.url), 'utf8'),
+) as { digest: string };
 
 // Browser-wallet (payer only) tests, with a fake Diana RPC.
 // No real QoreX is installed here. The chain answers are canned, so the pay
@@ -6,7 +13,7 @@ import { test, expect } from '@playwright/test';
 // broadcastPay code path — it does NOT prove Diana accepts a plain
 // transaction from a fresh account live; that still needs a funded live test.
 const MERCHANT = '205efa6971f1fcb6403a65edc1f6cafb9bcb826f';
-const DEMO_DIGEST = '0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e';
+const DEMO_DIGEST = DEMO_FIXTURE.digest;
 const PAID_TOPIC0 = '0x37db9851b6c9a32f8ddcf4734e6526de7c85268ef735f7883ea70dc8a39c9c85';
 const FAKE_TX = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
