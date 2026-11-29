@@ -457,13 +457,13 @@ export function PayPage() {
                     : { text: 'Unpaid', tone: 'muted' },
               },
               {
-                label: 'Merchant key',
+                label: 'Merchant PQ key',
                 value: keyStatus.pending
                   ? 'Loading from the chain…'
                   : keyStatus.error
                     ? `Could not be read from the chain — ${keyStatus.error}. Pay stays blocked until the chain answers.`
                     : keyGood
-                      ? 'Registered · ML-DSA-87 · PoP-proven.'
+                      ? 'Registered on chain · ML-DSA-87 · PoP-proven.'
                       : `${keyProblem}.`,
                 chip: keyStatus.pending
                   ? { text: 'Checking', tone: 'muted' }
@@ -472,20 +472,20 @@ export function PayPage() {
                     : { text: 'Failed', tone: 'bad' },
               },
               {
-                label: 'Merchant shop',
+                label: 'Merchant shop name',
                 value: merchantRecord === null
                   ? 'Loading from the chain…'
                   : merchantRecord.state === 'found'
                     ? <>“{merchantRecord.name}” — payout <span className="tm-mono">{shortAddr(merchantRecord.payout!)}</span></>
                     : merchantRecord.state === 'not-registered'
-                      ? 'Not in the merchant registry. Naming only — the invoice still verifies by key.'
+                      ? 'No shop name registered for this merchant. The registry holds names only — the invoice still verifies by the merchant key above.'
                       : `Registry read unavailable — ${merchantRecord.note}`,
                 chip: merchantRecord === null
                   ? { text: 'Checking', tone: 'muted' }
                   : merchantRecord.state === 'found'
                     ? { text: 'Live', tone: 'live' }
                     : merchantRecord.state === 'not-registered'
-                      ? { text: 'Not registered', tone: 'muted' }
+                      ? { text: 'Name not registered', tone: 'muted' }
                       : { text: 'Unavailable', tone: 'warn' },
               },
               {

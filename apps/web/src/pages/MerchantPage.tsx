@@ -436,20 +436,24 @@ export function MerchantPage() {
             },
             {
               label: 'Shop on chain',
-              value: record === null
-                ? 'Loading from the chain…'
-                : record.state === 'found'
-                  ? <>“{record.name}” — payout <span className="tm-mono">{shortAddr(record.payout!)}</span></>
-                  : record.state === 'not-registered'
-                    ? 'No shop registered for this address yet.'
-                    : `Registry read unavailable — ${record.note}`,
-              chip: record === null
-                ? { text: 'Checking', tone: 'muted' }
-                : record.state === 'found'
-                  ? { text: 'Live', tone: 'live' }
-                  : record.state === 'not-registered'
-                    ? { text: 'Not registered', tone: 'muted' }
-                    : { text: 'Unavailable', tone: 'warn' },
+              value: !signerAddress
+                ? 'Connect QoreX to see your on-chain record.'
+                : record === null
+                  ? 'Loading from the chain…'
+                  : record.state === 'found'
+                    ? <>“{record.name}” — payout <span className="tm-mono">{shortAddr(record.payout!)}</span></>
+                    : record.state === 'not-registered'
+                      ? 'No shop registered for this address yet.'
+                      : `Registry read unavailable — ${record.note}`,
+              chip: !signerAddress
+                ? { text: 'Waiting', tone: 'muted' }
+                : record === null
+                  ? { text: 'Checking', tone: 'muted' }
+                  : record.state === 'found'
+                    ? { text: 'Live', tone: 'live' }
+                    : record.state === 'not-registered'
+                      ? { text: 'Not registered', tone: 'muted' }
+                      : { text: 'Unavailable', tone: 'warn' },
             },
           ]}
         />
