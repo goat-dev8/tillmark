@@ -137,14 +137,18 @@ export function shortAddr(a: string): string {
  *  `Date.now() % 100000` — a 100k space at millisecond granularity, so
  *  two invoices created in the same millisecond with identical fields
  *  collided on the digest (D28). crypto.getRandomValues gives a 2^32
- *  space; Math.random is only a fallback for environments without it. */
+ *  space; Math.random is only a fallback for environments without it.
+ *  The first digit is never 0: the schema rejects leading zeros, so a
+ *  zero-padded short value (e.g. "0000000123") threw on parse and the
+ *  invoice silently never appeared — the range is [1_000_000_000,
+ *  10_000_000_000), always exactly 10 digits. */
 export function randomInvoiceNonce(): string {
   try {
     const buf = new Uint32Array(1);
     globalThis.crypto?.getRandomValues(buf);
-    return String(buf[0] % 10000000000).padStart(10, '0');
+    return String(1000000000 + (buf[0] % 9000000000));
   } catch {
-    return String(Math.floor(Math.random() * 10000000000)).padStart(10, '0');
+    return String(1000000000 + Math.floor(Math.random() * 9000000000));
   }
 }
 export function explorerTx(hash: string): string { return `${EXPLORER}/tx/${hash}`; }

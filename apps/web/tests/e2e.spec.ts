@@ -144,14 +144,14 @@ test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => 
 });
 
 test('dashboard shows Copy message to sign on first load', async ({ page }) => {
-  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.goto('/app?nolenis#create', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
   await expect(page.getByTestId('copy-demo-message')).toBeVisible();
   await expect(page.getByTestId('copy-demo-message')).toContainText('Copy message to sign');
 });
 
 test('dashboard creates a canonical invoice that opens as a payable QR link', async ({ page }) => {
-  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.goto('/app?nolenis#create', { waitUntil: 'networkidle' });
   // L1: the form no longer prefills the demo merchant — the merchant
   // types their own addresses (or connects a wallet to prefill them).
   await page.getByLabel('Merchant address (your payout account, lowercase)').fill('0x1111111111111111111111111111111111111111');
@@ -307,7 +307,7 @@ test('pay/demo: no false "no registered key" claim, raw message visible', async 
 });
 
 test('dashboard: demo pay link is truncated, block note is spaced text', async ({ page }) => {
-  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.goto('/app?nolenis#create', { waitUntil: 'networkidle' });
   const panel = page.getByTestId('demo-invoice-panel');
   const linkText = await panel.locator('.tm-break').first().textContent();
   expect(linkText!.length).toBeLessThanOrEqual(52);
@@ -349,7 +349,8 @@ test('dashboard sidebar is fixed: it never scrolls away and never covers content
   // page (sticky never engaged because `overflow-x: hidden` on body broke
   // it in Chrome), so after any scroll the sidebar vanished and the status
   // strip was left half-cut at the top of the viewport.
-  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  // The proof band lives on the Proof tab now — open it by deep link.
+  await page.goto('/app?nolenis#proof', { waitUntil: 'networkidle' });
   const side = page.locator('.tm-app__side');
   await expect(side).toHaveCSS('position', 'fixed');
   const boxAtTop = await side.boundingBox();
@@ -393,4 +394,128 @@ test('dashboard mobile: top header stays pinned while scrolling, no horizontal o
   expect(tabs!.y + tabs!.height).toBe(844);
   const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflowX).toBe(false);
+});
+
+test('dashboard tabs: only the active tab is visible; switching updates the hash', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  // Three real tabs, Overview selected by default; the other panels are hidden.
+  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(page.getByTestId('dash-tab-overview')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByTestId('demo-invoice-panel')).toBeHidden();
+  await expect(page.getByTestId('dash-status')).toBeHidden();
+  await expect(page.getByTestId('start-here')).toBeVisible();
+  await page.getByTestId('dash-tab-create').click();
+  await expect(page).toHaveURL(/#create$/);
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
+  await expect(page.getByTestId('dash-status')).toBeHidden();
+  await expect(page.getByTestId('start-here')).toBeHidden();
+  await page.getByTestId('dash-tab-proof').click();
+  await expect(page).toHaveURL(/#proof$/);
+  await expect(page.getByTestId('dash-status')).toBeVisible();
+  await expect(page.getByTestId('demo-invoice-panel')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('dashboard tabs: deep links, back/forward, and legacy anchors work', async ({ page }) => {
+  await page.goto('/app?nolenis#proof', { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('dash-status')).toBeVisible();
+  await page.getByTestId('dash-tab-create').click();
+  await expect(page).toHaveURL(/#create$/);
+  await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('dash-status')).toBeVisible();
+  await page.goForward();
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
+  // A legacy section anchor still lands on the tab that now holds it,
+  // and the URL is normalised to the canonical tab hash.
+  await page.goto('/app?nolenis#proof-band', { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#proof$/);
+  await page.goto('/app?nolenis#demo-panel', { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#create$/);
+});
+
+test('dashboard tabs: arrow keys move between tabs', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.getByTestId('dash-tab-overview').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#create$/);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('dash-tab-overview')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('dashboard tabs: flow-step links open the tab that holds the section', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.getByTestId('flow-step-proof').click();
+  await expect(page.getByTestId('dash-tab-proof')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('dash-status')).toBeVisible();
+  await expect(page).toHaveURL(/#proof$/);
+  await page.getByTestId('dash-tab-overview').click();
+  await page.getByTestId('flow-step-create').click();
+  await expect(page.getByTestId('dash-tab-create')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
+  await expect(page).toHaveURL(/#create$/);
+});
+
+test('dashboard tabs: sticky bar, zero overflow, zero console errors on every tab', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  for (const [w, h] of [[1920, 1080], [390, 844]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+    for (const tab of ['overview', 'create', 'proof'] as const) {
+      await page.getByTestId(`dash-tab-${tab}`).click();
+      await page.waitForTimeout(300);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${w}px ${tab} overflow`).toBe(0);
+      // The tab bar stays pinned after scrolling deep — when the page
+      // is tall enough to scroll at all (the Proof tab is short at 1920).
+      // 'instant' bypasses the html smooth-scroll rule; the settle loop
+      // waits out any in-flight animation before measuring.
+      const pinned = await page.evaluate(() => {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' });
+        return new Promise<{ scrollable: boolean; barY: number }>((resolve) => {
+          let last = -1;
+          let stable = 0;
+          const tick = () => {
+            if (window.scrollY === last) {
+              if (++stable >= 3) {
+                const bar = document.querySelector('.tm-dash-tabs')!.getBoundingClientRect();
+                resolve({ scrollable: document.body.scrollHeight > window.innerHeight, barY: bar.y });
+                return;
+              }
+            } else {
+              last = window.scrollY;
+              stable = 0;
+            }
+            window.setTimeout(tick, 100);
+          };
+          window.setTimeout(tick, 100);
+        });
+      });
+      if (pinned.scrollable) {
+        expect(pinned.barY, `${w}px ${tab} pinned`).toBeGreaterThanOrEqual(0);
+        expect(pinned.barY, `${w}px ${tab} pinned`).toBeLessThan(120);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+  }
+  expect(errors).toEqual([]);
 });

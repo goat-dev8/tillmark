@@ -58,7 +58,7 @@ export function computeFlowSteps({ connected, created, demoVerified, paidCount, 
     {
       id: 'create',
       title: 'Create an invoice',
-      sub: created ? 'Invoice saved on this device' : 'Fill the form below — no secret leaves your device',
+      sub: created ? 'Invoice saved on this device' : 'Fill the form on the Create invoice tab — no secret leaves your device',
       state: created ? 'done' : connected ? 'current' : 'next',
       href: '#create-invoice',
     },
@@ -137,7 +137,7 @@ function FlowLine({ steps }: { steps: FlowStep[] }) {
   );
 }
 
-export function FlowStepper({ steps }: { steps: FlowStep[] }) {
+export function FlowStepper({ steps, onStepClick }: { steps: FlowStep[]; onStepClick?: (href: string) => void }) {
   const doneCount = steps.filter((s) => s.state === 'done').length;
   const current = steps.find((s) => s.state === 'current');
   return (
@@ -157,6 +157,7 @@ export function FlowStepper({ steps }: { steps: FlowStep[] }) {
                 aria-current={step.state === 'current' ? 'step' : undefined}
                 className="tm-flowstep__link"
                 data-testid={`flow-step-${step.id}`}
+                onClick={onStepClick ? (e) => { e.preventDefault(); onStepClick(step.href); } : undefined}
               >
                 <span
                   className={`tm-flowstep__node ${step.state === 'done' ? 'tm-flowstep__node--done' : step.state === 'current' ? 'tm-flowstep__node--current' : 'tm-flowstep__node--next'}`}

@@ -554,6 +554,16 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-txchip__copy { margin-left: auto; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255, 253, 246, 0.4); background: none; color: var(--tm-surface); font: 700 13px Archivo, system-ui, sans-serif; cursor: pointer; }
 .tm-txchip__copy:hover { background: rgba(255, 253, 246, 0.12); }
 
+/* Dashboard tabs: one flow per tab, never one long scrolling page.
+ * The bar sticks to the top of the viewport while a tab's panel scrolls
+ * under it. On phones the app header is pinned above it (65px tall at
+ * 390px, measured), so the bar sticks just below the header. */
+.tm-dash-tabs { position: sticky; top: 0; z-index: 30; display: flex; gap: 6px; background: var(--tm-paper); padding: 12px 0; margin: 20px 0 8px; border-bottom: 2px solid var(--tm-ink); }
+.tm-dash-tabs [role="tab"] { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--tm-ink); border-bottom: none; border-radius: 12px 12px 0 0; background: none; color: var(--tm-muted); font: 800 15px Archivo, system-ui, sans-serif; cursor: pointer; }
+.tm-dash-tabs [role="tab"]:hover { color: var(--tm-ink); }
+.tm-dash-tabs [role="tab"][aria-selected="true"] { background: var(--tm-surface); color: var(--tm-ink); box-shadow: 3px 3px 0 rgba(27, 24, 21, 0.9); }
+.tm-dash-tabs__short { display: none; }
+
 @media (max-width: 900px) {
   .tm-flowstep__steps { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .tm-flowstep__link { flex-direction: row; align-items: flex-start; text-align: left; }
@@ -564,6 +574,12 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-proofband__nums { grid-template-columns: 1fr 1fr; }
   .tm-proofband__nums strong { font-size: 1.35rem; white-space: nowrap; }
   .tm-txchip__copy { margin-left: 0; }
+}
+@media (max-width: 767px) {
+  /* Below 768px the app header is pinned above the tab bar. */
+  .tm-dash-tabs { top: 65px; }
+  .tm-dash-tabs__full { display: none; }
+  .tm-dash-tabs__short { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-flowstep__node--current::after { animation: none; }

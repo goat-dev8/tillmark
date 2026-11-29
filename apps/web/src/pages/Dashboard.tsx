@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { StartHere, type StartState } from '../components/StartHere';
@@ -6,6 +6,7 @@ import { WalletConnect, useWallet } from '../components/WalletConnect';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { FlowStepper, TxChip, computeFlowSteps } from '../components/flow';
+import { DASH_TABS, tabForHash, type DashTabId } from '../lib/dashTabs';
 import { Tag } from '../components/bits';
 import { fetchBlockNumberLive, fetchDemoVerified, fetchIndexerPaid, fetchPaidViaProxy, fetchSnapshotData, type IndexerPaid, type SnapshotData } from '../lib/live';
 import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, randomInvoiceNonce, shortHash, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
@@ -64,6 +65,71 @@ const V2_PAY_LABELS: Record<string, string> = {
 
 export function Dashboard() {
   useEffect(() => { document.title = 'Tillmark — Merchant app'; }, []);
+  // Tabs: one flow per tab, never one long scrolling page. The active tab
+  // is driven by the URL hash (#overview / #create / #proof) — loading
+  // with a hash opens that tab, switching tabs pushes a history entry
+  // (no anchor jump), and back/forward work through hashchange/popstate.
+  // Legacy section anchors (#proof-band, #create-invoice, #demo-panel,
+  // #wallet-section) map to the tab that now holds that section.
+  const [activeTab, setActiveTab] = useState<DashTabId>(() => tabForHash(window.location.hash));
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A legacy anchor (#proof-band, #create-invoice, #demo-panel,
+    // #wallet-section) is normalised to its canonical tab hash, on load
+    // and on any later hash change (same-document navigation, back /
+    // forward). replaceState edits the current entry in place, so the
+    // back button still walks the tab history.
+    const onNav = () => {
+      setActiveTab(tabForHash(window.location.hash));
+      const canonical = `#${tabForHash(window.location.hash)}`;
+      if (window.location.hash && window.location.hash !== canonical) {
+        history.replaceState(null, '', `${window.location.pathname}${window.location.search}${canonical}`);
+      }
+    };
+    onNav();
+    window.addEventListener('hashchange', onNav);
+    window.addEventListener('popstate', onNav);
+    return () => {
+      window.removeEventListener('hashchange', onNav);
+      window.removeEventListener('popstate', onNav);
+    };
+  }, []);
+  const selectTab = useCallback((id: DashTabId) => {
+    setActiveTab(id);
+    if (window.location.hash !== `#${id}`) {
+      history.pushState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
+    }
+    // If the visitor had scrolled deep inside the old tab, bring the tab
+    // bar (and the new panel's top) back into view — the sticky bar alone
+    // would leave them staring at the middle of the new panel.
+    requestAnimationFrame(() => {
+      const bar = tabBarRef.current;
+      if (!bar) return;
+      let y = 0;
+      let el: HTMLElement | null = bar;
+      while (el) { y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
+      const target = y - (window.innerWidth < 768 ? 65 : 0);
+      if (window.scrollY > target) window.scrollTo({ top: target, behavior: 'auto' });
+    });
+  }, []);
+  // ARIA tabs keyboard pattern: arrows move between tabs (and select),
+  // Home/End jump to the first/last tab. Tab/Shift+Tab leave the bar.
+  const onTabKeyDown = useCallback((e: React.KeyboardEvent, id: DashTabId) => {
+    const ids = DASH_TABS.map((t) => t.id);
+    const i = ids.indexOf(id);
+    let next: DashTabId | null = null;
+    if (e.key === 'ArrowRight') next = ids[(i + 1) % ids.length];
+    else if (e.key === 'ArrowLeft') next = ids[(i - 1 + ids.length) % ids.length];
+    else if (e.key === 'Home') next = ids[0];
+    else if (e.key === 'End') next = ids[ids.length - 1];
+    if (next) {
+      e.preventDefault();
+      selectTab(next);
+      document.getElementById(`dash-tab-${next}`)?.focus();
+    }
+  }, [selectTab]);
+  // A flow-step link opens the tab that now holds its section.
+  const onStepClick = useCallback((href: string) => selectTab(tabForHash(href)), [selectTab]);
   const wallet = useWallet();
   const [form, setForm] = useState({ merchant: '', payee: '', amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
   // D18 / L1: the form used to ship pre-filled with the DEMO merchant/payee,
@@ -172,10 +238,22 @@ export function Dashboard() {
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
       <p className="tm-lead">Create the invoice body here. Signing happens in your own signer — this page never asks for a secret.</p>
-      <div id="wallet-section">
-        <WalletConnect variant="full" />
+      <div className="tm-dash-tabs" role="tablist" aria-label="Merchant flows" ref={tabBarRef}>
+        {DASH_TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" id={`dash-tab-${t.id}`} aria-selected={activeTab === t.id} aria-controls={t.id} tabIndex={activeTab === t.id ? 0 : -1} data-testid={`dash-tab-${t.id}`} onClick={() => selectTab(t.id)} onKeyDown={(e) => onTabKeyDown(e, t.id)}>
+            <span className="tm-dash-tabs__full">{t.label}</span>
+            <span className="tm-dash-tabs__short">{t.shortLabel}</span>
+          </button>
+        ))}
       </div>
-      <FlowStepper steps={steps} />
+      <div role="tabpanel" id="overview" aria-labelledby="dash-tab-overview" hidden={activeTab !== 'overview'}>
+        <div id="wallet-section">
+          <WalletConnect variant="full" />
+        </div>
+        <FlowStepper steps={steps} onStepClick={onStepClick} />
+        <StartHere state={startState} />
+      </div>
+      <div role="tabpanel" id="proof" aria-labelledby="dash-tab-proof" hidden={activeTab !== 'proof'}>
       <section id="proof-band" className="tm-proofband" data-testid="dash-status" aria-label="Live proof from the chain">
         <div className="tm-proofband__head">
           <h2>Paid receipts, on chain</h2>
@@ -225,7 +303,9 @@ export function Dashboard() {
           </p>
         </div>
       </section>
-      <StartHere state={startState} />
+        <p className="tm-form__note">Verify any receipt yourself on the <Link to="/check">verifier →</Link></p>
+      </div>
+      <div role="tabpanel" id="create" aria-labelledby="dash-tab-create" hidden={activeTab !== 'create'}>
       <div className="tm-dash__grid" id="create-invoice">
         <form onSubmit={create} className="tm-form" aria-label="Create invoice">
           <label>Merchant address (your payout account, lowercase)<input value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" placeholder="0x… — your payout account" /><span>{errors.merchant}</span></label>
@@ -289,6 +369,7 @@ export function Dashboard() {
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }

@@ -152,6 +152,13 @@ describe('randomInvoiceNonce — D28: no more Date.now() % 100000 collisions', (
     const nonce = randomInvoiceNonce();
     expect(nonce).toMatch(/^\d{10}$/);
   });
+  it('never has a leading zero — the canonical schema rejects them, so a zero-padded nonce threw on parse and the invoice silently never appeared', () => {
+    for (let i = 0; i < 200; i++) {
+      const nonce = randomInvoiceNonce();
+      expect(nonce).toMatch(/^[1-9][0-9]{9}$/);
+      expect(CanonicalInvoiceBodySchema.safeParse({ ...DEMO_CANONICAL, nonce }).success).toBe(true);
+    }
+  });
   it('returns distinct values across rapid calls', () => {
     const seen = new Set(Array.from({ length: 20 }, () => randomInvoiceNonce()));
     expect(seen.size).toBeGreaterThan(15);

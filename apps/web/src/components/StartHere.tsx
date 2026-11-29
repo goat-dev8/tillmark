@@ -8,7 +8,7 @@ export function StartHere({ state }: { state: StartState }) {
   const [dismissed, setDismissed] = useState(() => localStorage.getItem('tm-starthere') === 'done');
   useEffect(() => { if (dismissed) localStorage.setItem('tm-starthere', 'done'); }, [dismissed]);
   const steps = [
-    { done: state.created, title: 'Create your first invoice', text: 'Fill in the merchant form below. No secret leaves your device.', cta: null as { to: string; label: string } | null },
+    { done: state.created, title: 'Create your first invoice', text: 'Fill in the merchant form on the Create invoice tab. No secret leaves your device.', cta: null as { to: string; label: string } | null },
     { done: state.triedDemo, title: 'Try the DEMO swap', text: 'Open the demo invoice and press the DEMO malware button.', cta: { to: '/pay/demo', label: 'Open demo invoice' } },
     { done: state.paid, title: 'Verify a receipt', text: 'Open /check and read a Paid receipt back from the chain.', cta: { to: '/check', label: 'Open the verifier' } },
   ];
