@@ -204,17 +204,40 @@ export function PayPage() {
   // Paid state is about the invoice as signed (the original digest), never
   // the tampered view — the tampered body has a different digest and its
   // own paid[] slot, which is always false.
+  // A read that answers nothing (RPC hiccup, empty return, aborted call)
+  // is retried a few times instead of leaving "Checking" on screen
+  // forever: a stuck paid read used to strand the receipt on "Reading
+  // paid()…" with no recovery, and a paid invoice never showed Paid.
   useEffect(() => {
     if (!digest) {
       setPaidOnChain(null);
       return;
     }
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
     setPaidOnChain(null);
-    fetchPaidOnChain(digest)
-      .then((p) => { if (!cancelled) setPaidOnChain(p); })
-      .catch(() => { if (!cancelled) setPaidOnChain(null); });
-    return () => { cancelled = true; };
+    const read = () => {
+      attempts += 1;
+      fetchPaidOnChain(digest)
+        .then((p) => {
+          if (cancelled) return;
+          if (p !== null) {
+            setPaidOnChain(p);
+            return;
+          }
+          if (attempts < 5) timer = setTimeout(read, 2000);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (attempts < 5) timer = setTimeout(read, 2000);
+        });
+    };
+    read();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
     // Re-read when the wallet or network changes: a pay from another tab
     // or wallet must be picked up without a reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps

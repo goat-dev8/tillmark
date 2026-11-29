@@ -77,9 +77,12 @@ test('deep links /pay/demo and /check resolve; DEMO swap needs a real wallet bro
 test('N-5: a stored failing broadcast still shows its full tx hash on a fresh load', async ({ page }) => {
   // The pass-2 tamper revert (tx 0x37854d82…, block 10,965,631, status 0),
   // stored as this browser's last broadcast for the demo invoice digest.
-  await page.addInitScript(() => {
+  // The key MUST use the current fixture digest: the fixture rotates
+  // (demo-001 was paid live 29 Nov 2026), and a key seeded under a stale
+  // digest is never read back — the page keys broadcasts per invoice.
+  await page.addInitScript((digest: string) => {
     localStorage.setItem(
-      'tm-last-broadcast-0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635',
+      `tm-last-broadcast-${digest.toLowerCase()}`,
       JSON.stringify({
         txHash: '0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3',
         status: 'reverted',
@@ -89,7 +92,7 @@ test('N-5: a stored failing broadcast still shows its full tx hash on a fresh lo
         at: '2026-11-29T09:00:00.000Z',
       }),
     );
-  });
+  }, DEMO_FIXTURE.digest);
   await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
   const panel = page.getByTestId('last-broadcast');
   await expect(panel).toBeVisible();
