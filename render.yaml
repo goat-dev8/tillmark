@@ -34,3 +34,30 @@ services:
       # the repo. Without it the relayer endpoint answers 503.
       - key: RELAYER_PRIVATE_KEY
         sync: false
+
+  # Paid-event indexer — added 29 Nov 2026 (nightly QA: INDEXER_URL
+  # pointed at a service that never existed, so /health 404'd). Native
+  # Node service (no Dockerfile): builds the shared + indexer
+  # workspaces and serves GET /health + /api/paid. START_BLOCK is the
+  # v2 contract's deploy block, so a fresh disk re-scans from there.
+  # NOTE: adding this service to the yaml does NOT deploy it — the
+  # Render dashboard must sync the blueprint ("Sync" / new service) and
+  # the live invoice server ALSO needs a manual redeploy: /health still
+  # answers the superseded v1 address (0x404d…), i.e. the live build
+  # predates the v2 CHECKOUT_ADDRESS above. If /health still shows v1
+  # after a redeploy, set CHECKOUT_ADDRESS in the dashboard env vars
+  # to the v2 address and redeploy again.
+  - type: web
+    name: tillmark-indexer
+    env: node
+    buildCommand: npm ci && npm run build --workspace=@tillmark/shared && npm run build --workspace=@tillmark/indexer
+    startCommand: node packages/indexer/dist/index.js
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CHECKOUT_ADDRESS
+        value: "0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e"
+      - key: START_BLOCK
+        value: "10954801"
