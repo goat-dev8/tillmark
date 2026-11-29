@@ -539,6 +539,7 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-proofband__nums span { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #CFC8BC; }
 .tm-proofband__nums strong { font-size: clamp(1.6rem, 2.6vw, 2.2rem); font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; overflow-wrap: anywhere; }
 .tm-proofband__nums .tm-tag--recorded { color: #FFFDF6; border-color: rgba(255, 253, 246, 0.6); }
+.tm-proofband__nums .tm-tag { justify-self: start; }
 .tm-proofband__sub { font-size: 13px !important; color: #CFC8BC; text-transform: none !important; letter-spacing: 0 !important; font-family: Archivo, system-ui, sans-serif !important; }
 .tm-proofband__txs { display: grid; gap: 10px; margin-top: 20px; }
 .tm-proofband__foot { display: flex; flex-wrap: wrap; gap: 8px 32px; border-top: 1px dashed rgba(255, 253, 246, 0.3); margin-top: 20px; padding-top: 16px; }
@@ -561,6 +562,7 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-flowstep__line--v { display: block; left: 46px; top: 74px; bottom: 74px; width: 4px; height: auto; }
   .tm-proofband { padding: 22px 18px; }
   .tm-proofband__nums { grid-template-columns: 1fr 1fr; }
+  .tm-proofband__nums strong { font-size: 1.35rem; white-space: nowrap; }
   .tm-txchip__copy { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

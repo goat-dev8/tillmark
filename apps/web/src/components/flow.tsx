@@ -91,14 +91,13 @@ export function computeFlowSteps({ connected, created, demoVerified, paidCount, 
   ];
 }
 
-/** Fill fraction of the connector: 0 when nothing is done, 1 when all
- *  steps are done. Steps 3–4 are proven facts, so a fresh visitor
- *  starts at 1/3, not 0 — the line shows what the chain already proved. */
-export function flowProgress(steps: FlowStep[]): number {
-  const done = steps.filter((s) => s.state === 'done').length;
-  if (done <= 0) return 0;
-  if (done >= steps.length) return 1;
-  return (done - 1) / (steps.length - 1);
+/** Connector segments between steps: segment i (between step i and
+ *  step i+1) is filled when the step AFTER it is done. The tail of the
+ *  journey (sign, proof) is already proven on chain, so a fresh visitor
+ *  sees the right-hand segments filled, not the left — the line never
+ *  claims progress the visitor has not made. Pure — unit-tested. */
+export function flowSegments(steps: FlowStep[]): boolean[] {
+  return steps.slice(0, -1).map((_, i) => steps[i + 1].state === 'done');
 }
 
 function CheckMark() {
@@ -109,23 +108,30 @@ function CheckMark() {
   );
 }
 
-/** The receipt-tape connector: a dashed perforation track with a solid
- *  till-green fill that draws as steps complete. Horizontal on desktop,
- *  vertical on phones (two SVGs, one per breakpoint, same progress).
- *  The fill is a real animated SVG line (framer-motion animates x2/y2);
- *  under reduced motion it renders at its final length immediately. */
-function FlowLine({ progress }: { progress: number }) {
+/** The receipt-tape connector: a dashed perforation track with solid
+ *  till-green fills on the completed segments. Horizontal on desktop,
+ *  vertical on phones (two SVGs, one per breakpoint, same segments).
+ *  Each fill fades in (framer-motion animates opacity); under reduced
+ *  motion it renders at its final state immediately. */
+function FlowLine({ steps }: { steps: FlowStep[] }) {
   const still = useReducedMotion();
-  const transition = still ? { duration: 0 } : { duration: 0.9, ease: [0.16, 1, 0.3, 1] };
+  const n = steps.length;
+  const segs = flowSegments(steps);
+  const transition = (i: number) =>
+    still ? { duration: 0 } : { duration: 0.6, delay: i * 0.15, ease: [0.16, 1, 0.3, 1] };
   return (
     <>
       <svg className="tm-flowstep__line tm-flowstep__line--h" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden focusable="false">
         <line x1="0" y1="2" x2="100" y2="2" className="tm-flowstep__track" />
-        <motion.line x1="0" y1="2" x2="0" y2="2" className="tm-flowstep__fill" initial={false} animate={{ x2: progress * 100 }} transition={transition} />
+        {segs.map((filled, i) => (
+          <motion.line key={i} x1={(i / (n - 1)) * 100} y1="2" x2={((i + 1) / (n - 1)) * 100} y2="2" className="tm-flowstep__fill" initial={false} animate={{ opacity: filled ? 1 : 0 }} transition={transition(i)} />
+        ))}
       </svg>
       <svg className="tm-flowstep__line tm-flowstep__line--v" viewBox="0 0 4 100" preserveAspectRatio="none" aria-hidden focusable="false">
         <line x1="2" y1="0" x2="2" y2="100" className="tm-flowstep__track" />
-        <motion.line x1="2" y1="0" x2="2" y2="0" className="tm-flowstep__fill" initial={false} animate={{ y2: progress * 100 }} transition={transition} />
+        {segs.map((filled, i) => (
+          <motion.line key={i} x1="2" y1={(i / (n - 1)) * 100} x2="2" y2={((i + 1) / (n - 1)) * 100} className="tm-flowstep__fill" initial={false} animate={{ opacity: filled ? 1 : 0 }} transition={transition(i)} />
+        ))}
       </svg>
     </>
   );
@@ -134,7 +140,6 @@ function FlowLine({ progress }: { progress: number }) {
 export function FlowStepper({ steps }: { steps: FlowStep[] }) {
   const doneCount = steps.filter((s) => s.state === 'done').length;
   const current = steps.find((s) => s.state === 'current');
-  const progress = flowProgress(steps);
   return (
     <nav aria-label="Your path from invoice to paid receipt" data-testid="flow-stepper" className="tm-flowstep">
       <p className="tm-flowstep__status" role="status">
@@ -143,7 +148,7 @@ export function FlowStepper({ steps }: { steps: FlowStep[] }) {
           : `All ${steps.length} steps done — your invoice is created and the payment proof is on chain.`}
       </p>
       <div className="tm-flowstep__tape">
-        <FlowLine progress={progress} />
+        <FlowLine steps={steps} />
         <ol className="tm-flowstep__steps">
           {steps.map((step, i) => (
             <li key={step.id} className={`tm-flowstep__step ${step.state === 'done' ? 'is-done' : step.state === 'current' ? 'is-current' : 'is-next'}`}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlowSteps, flowProgress, type FlowInput } from '../../components/flow';
+import { computeFlowSteps, flowSegments, type FlowInput } from '../../components/flow';
 
 const BASE: FlowInput = {
   connected: false,
@@ -60,14 +60,17 @@ describe('computeFlowSteps', () => {
   });
 });
 
-describe('flowProgress', () => {
-  it('fresh visitor starts at 1/3 — the chain already proved steps 3–4', () => {
-    expect(flowProgress(computeFlowSteps(BASE))).toBeCloseTo(1 / 3);
+describe('flowSegments', () => {
+  it('fresh visitor: only the tail segments are filled — the chain proved steps 3–4', () => {
+    expect(flowSegments(computeFlowSteps(BASE))).toEqual([false, true, true]);
   });
 
-  it('connected visitor is at 2/3, all done is 1, nothing done is 0', () => {
-    expect(flowProgress(computeFlowSteps({ ...BASE, connected: true }))).toBeCloseTo(2 / 3);
-    expect(flowProgress(computeFlowSteps({ ...BASE, connected: true, created: true }))).toBe(1);
-    expect(flowProgress(computeFlowSteps({ ...BASE, demoVerified: false, paidCount: 0 }))).toBe(0);
+  it('connected visitor: step 2 is current, so the first segment is still open; created fills it', () => {
+    expect(flowSegments(computeFlowSteps({ ...BASE, connected: true }))).toEqual([false, true, true]);
+    expect(flowSegments(computeFlowSteps({ ...BASE, connected: true, created: true }))).toEqual([true, true, true]);
+  });
+
+  it('nothing proven: no segment is filled, never faked', () => {
+    expect(flowSegments(computeFlowSteps({ ...BASE, demoVerified: false, paidCount: 0 }))).toEqual([false, false, false]);
   });
 });
