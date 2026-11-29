@@ -1,0 +1,7 @@
+{
+  "paid": 3,
+  "refusals": 2,
+  "invoices": 5,
+  "capturedAt": "2026-11-29T00:00:00Z",
+  "source": "Tillmark demo run on qorechain-diana testnet, 29 Nov 2026. Counts are from team test runs (demo merchant + demo payer), not outside users. Live chain counts replace this snapshot when the checkout contract is deployed and the indexer is live."
+}

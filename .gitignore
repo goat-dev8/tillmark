@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+*.log
+.env
+.env.*
+*.key.json
+*merchant-key*.json
+**/*-key.json
+!**/*.example.json
+.DS_Store
