@@ -20,6 +20,33 @@ contract MockPQC {
     mapping(address => KeyStatus) public keyStatus;
     mapping(bytes32 => bool) public validSigs;
 
+    // Raw-return overrides (attack tests): when set, the mock answers the
+    // precompile call with these exact bytes instead of an ABI tuple —
+    // e.g. empty (inactive precompile) or 128 bytes (too short for the
+    // 4-tuple, whose minimum valid encoding is 160 bytes).
+    bytes public rawKeyStatusReturn;
+    bool public useRawKeyStatusReturn;
+    bytes public rawVerifyReturn;
+    bool public useRawVerifyReturn;
+
+    function setRawKeyStatusReturn(bytes calldata raw) external {
+        rawKeyStatusReturn = raw;
+        useRawKeyStatusReturn = true;
+    }
+
+    function clearRawKeyStatusReturn() external {
+        useRawKeyStatusReturn = false;
+    }
+
+    function setRawVerifyReturn(bytes calldata raw) external {
+        rawVerifyReturn = raw;
+        useRawVerifyReturn = true;
+    }
+
+    function clearRawVerifyReturn() external {
+        useRawVerifyReturn = false;
+    }
+
     function setKeyStatus(
         address account,
         bool registered,
@@ -53,6 +80,12 @@ contract MockPQC {
         view
         returns (bool, uint8, bytes memory, bool)
     {
+        if (useRawKeyStatusReturn) {
+            bytes memory raw = rawKeyStatusReturn;
+            assembly {
+                return(add(raw, 32), mload(raw))
+            }
+        }
         KeyStatus memory k = keyStatus[account];
         return (k.registered, k.algorithmId, k.pubkey, k.possessionProven);
     }
@@ -62,6 +95,12 @@ contract MockPQC {
         bytes calldata signature,
         bytes calldata message
     ) external view returns (bool) {
+        if (useRawVerifyReturn) {
+            bytes memory raw = rawVerifyReturn;
+            assembly {
+                return(add(raw, 32), mload(raw))
+            }
+        }
         return
             validSigs[
                 keccak256(abi.encodePacked(pubkey, signature, message))

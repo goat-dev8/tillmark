@@ -91,8 +91,11 @@ contract TillmarkCheckout {
             abi.encodeWithSignature("pqcKeyStatus(address)", inv.merchant)
         );
         // An inactive precompile returns success with empty data; never
-        // decode without a length check.
-        require(ok && ret.length >= 128, "pqcKeyStatus precompile not active");
+        // decode without a length check. Minimum valid 4-tuple encoding is
+        // 160 bytes (4 head words + 1 length word for an empty pubkey); a
+        // shorter return cannot be a 4-tuple and must revert here, not in
+        // abi.decode.
+        require(ok && ret.length >= 160, "pqcKeyStatus precompile not active");
         (
             bool registered,
             uint8 algorithmId,
@@ -133,10 +136,12 @@ contract TillmarkCheckout {
     // ------------------------------------------------------------------
     // Invoice parsing: strict sequential parse of the canonical JSON.
     // Keys must appear in the canonical fixed order; values are validated
-    // (lowercase hex addresses/hashes, decimal numbers). The orderId value
-    // is skipped (its hash is what the message carries), but the string
-    // scanner honours backslash escapes so a quote inside orderId cannot
-    // confuse the parser.
+    // (lowercase hex addresses/hashes, decimal numbers). The orderId string
+    // is JSON-unescaped and BOUND to orderIdHash: the merchant signs
+    // keccak256(utf8(orderId)), so an invoice whose displayed orderId does
+    // not hash to the signed orderIdHash reverts. Without this check a
+    // tampered link could show the payer one order while paying for
+    // another (the payee/amount are signed, the order label was not).
     // ------------------------------------------------------------------
 
     function _parseInvoice(
@@ -178,11 +183,18 @@ contract TillmarkCheckout {
         require(_bytesEqual(denom, bytes("uqor")), "bad denom");
         pos = _expectComma(invoice, pos);
         pos = _expectKey(invoice, pos, "orderId");
-        pos = _afterString(invoice, pos); // value unused; hash carries it
+        bytes memory orderId;
+        (orderId, pos) = _parseStringUnescaped(invoice, pos);
         pos = _expectComma(invoice, pos);
         pos = _expectKey(invoice, pos, "orderIdHash");
         inv.orderIdHash = _parseHash(invoice, pos);
         pos = _afterString(invoice, pos);
+        // Bind the human-readable order id to the signed hash. The
+        // merchant's signature covers orderIdHash = keccak256(utf8(orderId)).
+        require(
+            keccak256(orderId) == inv.orderIdHash,
+            "orderId hash does not match orderId"
+        );
         pos = _expectComma(invoice, pos);
         pos = _expectKey(invoice, pos, "expiryBlock");
         inv.expiryBlock = _parseNumber(invoice, pos);
@@ -314,6 +326,147 @@ contract TillmarkCheckout {
             }
         }
         revert("malformed invoice");
+    }
+
+    /// @dev Parse a JSON string and return its UNESCAPED UTF-8 bytes plus
+    ///  the position just past the closing quote. Handles \" \\ \/ \b \f
+    ///  \n \r \t and \uXXXX (including surrogate pairs, re-encoded as
+    ///  UTF-8). Raw bytes (including multi-byte UTF-8) pass through
+    ///  unchanged, so keccak256 of the result equals keccak256 of the
+    ///  plain orderId string the merchant hashed off chain.
+    function _parseStringUnescaped(
+        bytes calldata b,
+        uint256 pos
+    ) internal pure returns (bytes memory value, uint256 next) {
+        pos = _skipWs(b, pos);
+        require(pos < b.length && b[pos] == 0x22, "malformed invoice");
+        uint256 start = pos + 1;
+        uint256 end = _stringEnd(b, start);
+        bool escaped = false;
+        for (uint256 i = start; i < end; i++) {
+            if (b[i] == 0x5c) {
+                escaped = true;
+                break;
+            }
+        }
+        if (!escaped) {
+            value = new bytes(end - start);
+            for (uint256 i = 0; i < value.length; i++) {
+                value[i] = b[start + i];
+            }
+            return (value, end + 1);
+        }
+        bytes memory tmp = new bytes(end - start); // upper bound on length
+        uint256 len = 0;
+        uint256 i = start;
+        while (i < end) {
+            bytes1 c = b[i];
+            if (c != 0x5c) {
+                tmp[len++] = c;
+                i++;
+                continue;
+            }
+            require(i + 1 < end, "malformed invoice");
+            bytes1 e = b[i + 1];
+            if (e == 0x22) {
+                tmp[len++] = 0x22;
+                i += 2;
+            } else if (e == 0x5c) {
+                tmp[len++] = 0x5c;
+                i += 2;
+            } else if (e == 0x2f) {
+                tmp[len++] = 0x2f;
+                i += 2;
+            } else if (e == 0x62) {
+                tmp[len++] = 0x08; // \b
+                i += 2;
+            } else if (e == 0x66) {
+                tmp[len++] = 0x0c; // \f
+                i += 2;
+            } else if (e == 0x6e) {
+                tmp[len++] = 0x0a; // \n
+                i += 2;
+            } else if (e == 0x72) {
+                tmp[len++] = 0x0d; // \r
+                i += 2;
+            } else if (e == 0x74) {
+                tmp[len++] = 0x09; // \t
+                i += 2;
+            } else if (e == 0x75) {
+                // \uXXXX
+                require(i + 5 < end, "malformed invoice");
+                uint256 cp = (uint256(_hexDigit(b[i + 2])) << 12) |
+                    (uint256(_hexDigit(b[i + 3])) << 8) |
+                    (uint256(_hexDigit(b[i + 4])) << 4) |
+                    uint256(_hexDigit(b[i + 5]));
+                i += 6;
+                if (cp >= 0xd800 && cp <= 0xdbff) {
+                    // High surrogate: must be followed by \uDC00-\uDFFF.
+                    require(
+                        i + 5 < end && b[i] == 0x5c && b[i + 1] == 0x75,
+                        "malformed invoice"
+                    );
+                    uint256 lo = (uint256(_hexDigit(b[i + 2])) << 12) |
+                        (uint256(_hexDigit(b[i + 3])) << 8) |
+                        (uint256(_hexDigit(b[i + 4])) << 4) |
+                        uint256(_hexDigit(b[i + 5]));
+                    require(
+                        lo >= 0xdc00 && lo <= 0xdfff,
+                        "malformed invoice"
+                    );
+                    cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
+                    i += 6;
+                } else {
+                    // A lone low surrogate is malformed.
+                    require(
+                        cp < 0xd800 || cp > 0xdfff,
+                        "malformed invoice"
+                    );
+                }
+                len = _utf8Encode(tmp, len, cp);
+            } else {
+                revert("malformed invoice");
+            }
+        }
+        value = new bytes(len);
+        for (uint256 j = 0; j < len; j++) {
+            value[j] = tmp[j];
+        }
+        return (value, end + 1);
+    }
+
+    /// @dev One hex digit (either case) to its value. JSON \u escapes may
+    ///  use uppercase hex; _hexNibble (lowercase only) is not enough here.
+    function _hexDigit(bytes1 c) internal pure returns (uint8) {
+        uint8 v = uint8(c);
+        if (v >= 48 && v <= 57) return v - 48; // 0-9
+        if (v >= 97 && v <= 102) return v - 87; // a-f
+        if (v >= 65 && v <= 70) return v - 55; // A-F
+        revert("malformed invoice");
+    }
+
+    /// @dev Append one Unicode code point as UTF-8; returns the new length.
+    function _utf8Encode(
+        bytes memory out,
+        uint256 len,
+        uint256 cp
+    ) internal pure returns (uint256) {
+        if (cp < 0x80) {
+            out[len++] = bytes1(uint8(cp));
+        } else if (cp < 0x800) {
+            out[len++] = bytes1(uint8(0xc0 | (cp >> 6)));
+            out[len++] = bytes1(uint8(0x80 | (cp & 0x3f)));
+        } else if (cp < 0x10000) {
+            out[len++] = bytes1(uint8(0xe0 | (cp >> 12)));
+            out[len++] = bytes1(uint8(0x80 | ((cp >> 6) & 0x3f)));
+            out[len++] = bytes1(uint8(0x80 | (cp & 0x3f)));
+        } else {
+            out[len++] = bytes1(uint8(0xf0 | (cp >> 18)));
+            out[len++] = bytes1(uint8(0x80 | ((cp >> 12) & 0x3f)));
+            out[len++] = bytes1(uint8(0x80 | ((cp >> 6) & 0x3f)));
+            out[len++] = bytes1(uint8(0x80 | (cp & 0x3f)));
+        }
+        return len;
     }
 
     function _parseNumber(

@@ -460,9 +460,10 @@ contract TillmarkCheckoutTest is Test {
 
     function test_orderIdQuoteInjectionCannotRedirectPayee() public {
         // orderId containing an escaped quote + a fake payee field must not
-        // confuse the parser into paying the attacker's address. The
-        // canonical encoder JSON-escapes the quote, so the parser must skip
-        // the whole orderId string and still read the real payee.
+        // confuse the parser into paying the attacker's address — and since
+        // the fix, the displayed orderId must hash to the signed
+        // orderIdHash. Here the hash is for "coffee-001" but the orderId
+        // text is different, so the invoice must REVERT instead of paying.
         Genuine memory g = _genuine();
         // JSON text for the orderId value: x\",\"payee\":\"0x2222...\" with
         // the inner quotes backslash-escaped (as JSON.stringify emits).
@@ -487,17 +488,75 @@ contract TillmarkCheckoutTest is Test {
                 ',"nonce":"1"}'
             )
         );
-        // The orderId is not part of the signed message, so the genuine
-        // merchant signature over the same orderIdHash still verifies —
-        // and the payee in the JSON is still PAYEE, so funds cannot be
-        // redirected. Assert the pay lands with PAYEE.
-        uint256 payeeBefore = PAYEE.balance;
+        vm.expectRevert("orderId hash does not match orderId");
         _pay(tampered, g.sig, AMOUNT);
+        assertEq(
+            address(0x2222222222222222222222222222222222222222).balance,
+            0
+        );
+        assertEq(PAYEE.balance, 0);
+    }
+
+    function test_orderIdWithQuoteAndMatchingHashPays() public {
+        // The same escaped-quote orderId, but with orderIdHash computed
+        // over the UNESCAPED orderId text (as the merchant signer does):
+        // the contract unescapes, the hash matches, and the genuine
+        // signature verifies — funds go to the real payee only.
+        string memory evilEscaped = 'x\\",\\"payee\\":\\"0x2222222222222222222222222222222222222222';
+        string memory evilPlain = 'x","payee":"0x2222222222222222222222222222222222222222';
+        bytes32 orderIdHash = keccak256(bytes(evilPlain));
+        uint256 expiryBlock = block.number + 1000;
+        bytes memory invoice = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            evilEscaped,
+            orderIdHash,
+            expiryBlock,
+            "1"
+        );
+        bytes memory message = _message(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            orderIdHash,
+            expiryBlock,
+            "1"
+        );
+        (bytes memory pk, bytes memory sig) = _sign(message);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
+        MockPQC(PQC_VERIFY).allow(pk, sig, message);
+        uint256 payeeBefore = PAYEE.balance;
+        _pay(invoice, sig, AMOUNT);
         assertEq(PAYEE.balance, payeeBefore + AMOUNT);
         assertEq(
             address(0x2222222222222222222222222222222222222222).balance,
             0
         );
+    }
+
+    function test_orderIdHashMismatchReverts() public {
+        // orderId "coffee-001" but orderIdHash of "coffee-002": the label
+        // does not match the signed hash, so the invoice must revert even
+        // though the merchant signature over the hash itself is genuine.
+        Genuine memory g = _genuine();
+        bytes memory tampered = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            "coffee-001",
+            keccak256(bytes("coffee-002")),
+            g.expiryBlock,
+            "1"
+        );
+        // The message the contract rebuilds uses the tampered hash, so the
+        // genuine signature fails AND the orderId binding fails — the
+        // binding check fires first.
+        vm.expectRevert("orderId hash does not match orderId");
+        _pay(tampered, g.sig, AMOUNT);
     }
 
     function test_reentrancyAttemptFails() public {
@@ -539,5 +598,93 @@ contract TillmarkCheckoutTest is Test {
         assertFalse(attacker.reentrySucceeded());
         assertEq(address(attacker).balance, AMOUNT);
         assertTrue(checkout.paid(keccak256(message)));
+    }
+
+    // ---------- cross-chain / cross-contract replay ----------
+
+    function test_wrongChainIdReverts() public {
+        // Same invoice, same genuine signature, but the JSON claims
+        // chainId 1: the contract binds every invoice to block.chainid,
+        // so a replay on another chain reverts before any verification.
+        Genuine memory g = _genuine();
+        bytes memory tampered = bytes(
+            string.concat(
+                '{"version":"tillmark-invoice-v1","chainId":1,',
+                '"contract":"',
+                _addrHex(address(checkout)),
+                '","merchant":"',
+                _addrHex(MERCHANT),
+                '","payee":"',
+                _addrHex(PAYEE),
+                '","amount":"',
+                vm.toString(AMOUNT),
+                '","denom":"uqor","orderId":"coffee-001","orderIdHash":"',
+                _hashHex(keccak256(bytes("coffee-001"))),
+                '","expiryBlock":',
+                vm.toString(g.expiryBlock),
+                ',"nonce":"1"}'
+            )
+        );
+        vm.expectRevert("wrong chain");
+        _pay(tampered, g.sig, AMOUNT);
+    }
+
+    // ---------- signature integrity ----------
+
+    function test_flippedSignatureBitReverts() public {
+        // One flipped bit in an otherwise genuine 4627-byte signature:
+        // the exact-triple check must reject it (ML-DSA has no malleable
+        // variant the contract could mistake for the genuine signature).
+        Genuine memory g = _genuine();
+        bytes memory badSig = new bytes(4627);
+        for (uint256 i = 0; i < 4627; i++) badSig[i] = g.sig[i];
+        badSig[0] = bytes1(uint8(badSig[0]) ^ 0x01);
+        vm.expectRevert("invoice signature does not match");
+        _pay(g.invoice, badSig, AMOUNT);
+    }
+
+    // ---------- precompile failure modes ----------
+
+    function test_truncatedKeyStatusReturnReverts() public {
+        // 128 bytes: long enough for the old 3-value head, too short for
+        // the 4-tuple (minimum valid encoding is 160 bytes). Must revert
+        // with the precompile message, not an abi.decode panic.
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setRawKeyStatusReturn(new bytes(128));
+        vm.expectRevert("pqcKeyStatus precompile not active");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_emptyKeyStatusReturnReverts() public {
+        // Inactive precompile: success with empty data.
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setRawKeyStatusReturn(new bytes(0));
+        vm.expectRevert("pqcKeyStatus precompile not active");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_emptyVerifyReturnReverts() public {
+        // Inactive pqcVerify precompile: success with empty data.
+        Genuine memory g = _genuine();
+        MockPQC(PQC_VERIFY).setRawVerifyReturn(new bytes(0));
+        vm.expectRevert("pqcVerify precompile not active");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_minimumValidKeyStatusReturnDecodes() public {
+        // Boundary: exactly 160 bytes is the minimum valid 4-tuple
+        // (empty pubkey). It must decode — and then fail on the merchant
+        // having no registered key, not on the length check.
+        Genuine memory g = _genuine();
+        bytes memory ret = abi.encode(
+            false,
+            uint8(0),
+            bytes(""),
+            false
+        );
+        assertEq(ret.length, 160);
+        MockPQC(PQC_KEY_STATUS).setRawKeyStatusReturn(ret);
+        vm.expectRevert("merchant has no registered PQ key");
+        _pay(g.invoice, g.sig, AMOUNT);
     }
 }
