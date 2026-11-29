@@ -1,6 +1,7 @@
 # Tillmark — audit notes (two-stage QCAI)
 
-Status: 29 Nov 2026. **QCAI Stage 1 DONE, Stage 2 DONE (Tillmark only so far)** — see below. The other three contracts are being audited in the same Stage 2 run.
+Status: 29 Nov 2026. **QCAI Stage 1 DONE, Stage 2 DONE** — see below. The
+other three contracts ran Stage 2 the same evening (see their repos).
 Contract: `TillmarkCheckout`, deployed on Diana at
 `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
 (deploy tx `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`).
@@ -112,9 +113,11 @@ Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
   75 in Stage 1 on the **same unchanged source** — the auditor is an LLM,
   so scores move between runs; the findings below are the same five
   Stage 1 themes, reworded.
-- **Report:** dashboard audit ID `1795979941354` (generated 2026-11-29
-  21:19:01 EET; setting "Ethereum (EVM/Solidity)"). Full dashboard link
-  to be added when the browser task reports it.
+- **Report:** https://dashboard.qorechain.io/audits/QCAIA-1795979882507-28A3B891
+  (public; generated 2026-11-29 21:19:01 EET; setting "Ethereum
+  (EVM/Solidity)"; profile short ID #B891). The earlier recorded numeric
+  ID `1795979941354` was wrong — the report's real ID is
+  `QCAIA-1795979882507-28A3B891`.
 - **Files:** `docs/audit/stage-2-2026-11-29.pdf` — **the authentic
   dashboard-exported PDF** (uploaded by the user), not a locally
   generated copy.

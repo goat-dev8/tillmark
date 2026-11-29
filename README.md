@@ -18,11 +18,12 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 - **QCAI Stage 2 audit:** **85/100, MEDIUM** (0 Critical, 1 High, 2 Medium, 2 Low) —
   same unchanged source, re-run 29 Nov 2026 — **0 real findings**, verdicts in
   `docs/AUDIT.md`; authentic dashboard PDF in `docs/audit/stage-2-2026-11-29.pdf`
-  (dashboard audit ID `1795979941354`)
+  ([report](https://dashboard.qorechain.io/audits/QCAIA-1795979882507-28A3B891),
+  profile short ID #B891)
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
-> **Last verified: 29 Nov 2026** (chain head 10,984,647 at verification time).
+> **Last verified: 29 Nov 2026** (chain head 10,986,758 at verification time).
 > Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
@@ -216,9 +217,9 @@ MEDIUM** (0 Critical, 1 High, 2 Medium, 2 Low), 29 Nov 2026 21:19 EET — up
 from 75 on the same unchanged source (the auditor is LLM-based, so scores
 move between runs). **0 real findings** — the same five Stage 1 themes,
 reworded; full per-finding verdicts in `docs/AUDIT.md`. Authentic
-dashboard-exported PDF: `docs/audit/stage-2-2026-11-29.pdf` (dashboard audit
-ID `1795979941354`; the public dashboard link is not yet recorded — the
-report page is a signed-in app).
+dashboard-exported PDF: `docs/audit/stage-2-2026-11-29.pdf` (full report:
+<https://dashboard.qorechain.io/audits/QCAIA-1795979882507-28A3B891>, profile
+short ID #B891).
 
 | ID | Severity | Finding | Verdict + evidence |
 |---|---|---|---|
@@ -269,6 +270,7 @@ check; the mocks only let the suite run off chain.
 | Counts 6 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 16:06 UTC) + demo-001's pay in `docs/DEPLOY.md` = 7 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
 | demo-003 invoice | **DEMO** | A real signed invoice, unpaid, for anyone to try at `/pay/demo`. Merchant = payee (self-pay test). |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
+| Harsh QA defects, 29 Nov 2026 (VM) | **17/21 FIXED, LIVE** | 21 defects counted (M13's "wall" does not exist in the shipped build — the Judges facts are labelled rows, not one paragraph). 17 fixed in the round and live on Vercel: H1+H2, M4, M6–M12, M14, L1–L6 (fix commits `3340bdf`, `bc625b4`, `78ed670`, `3609083`, `cc7a05d`). M2 judged a false positive (the phone mockup is illustrative, not a payment record); M1, M3, M5 were already fixed before the round. Suites re-run 29 Nov 2026: forge 44/44, web vitest 120/120. Full report: `~/workspace/qorechain-friend/harsh-qa-vm-2026-11-29-tillmark.md` (outside this repo). |
 | Outside users | **NONE YET** | All pays and refusals are team test runs. No outside payer or merchant has used Tillmark. |
 | MetaMask flag | **KNOWN ISSUE** | MetaMask's scanner currently flags the domain as "malicious" (a false positive; the site never asks for token approvals or unlimited spending). Reports filed; see `docs/METAMASK_FLAG.md`. The pay page says so on screen before you connect. |
 
