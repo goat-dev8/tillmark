@@ -1,6 +1,6 @@
 // Regenerate the demo invoice fixture with the live test merchant key.
 // Usage: node script/gen_demo_fixture.mjs [orderId]
-//   orderId defaults to "demo-002".
+//   orderId defaults to "demo-003".
 // The merchant mnemonic comes from ~/workspace/user/files/env.txt
 // (TILLMARK_MERCHANT_MNEMONIC) and is NEVER printed, logged, or written
 // anywhere. The signature is over the PREFIXED bytes
@@ -8,8 +8,9 @@
 // TillmarkCheckout.pay() verifies them. The fixture is verified on chain
 // (Checkout.verify -> valid=true, paid(digest) -> false) before it is
 // written to apps/web/src/lib/signatureFixture.json.
-// The old fixture (demo-001) was paid live on 29 Nov 2026, so judges need
-// a fresh unpaid one; a paid fixture can never demonstrate a genuine pay.
+// The old fixtures (demo-001, demo-002) were both paid live on 29 Nov 2026,
+// so judges need a fresh unpaid one; a paid fixture can never demonstrate
+// a genuine pay. demo-003 is the current fixture (generated 29 Nov 2026).
 import { ethers } from 'ethers';
 import fs from 'fs';
 import { randomInt } from 'node:crypto';
@@ -31,7 +32,7 @@ const merchantAddr = qs.addressFromPublicKey(merchantClassical.publicKey, 'eth_s
 const merchant = qs.deriveCanonicalPqKey({ mnemonic: merchantMnemonic, address: merchantAddr.bech32 });
 const MERCHANT = merchantAddr.hex.toLowerCase();
 
-const orderId = process.argv[2] ?? 'demo-002';
+const orderId = process.argv[2] ?? 'demo-003';
 const block = await provider.getBlockNumber();
 const AMOUNT = '10000000000000000'; // 0.01 QOR
 const expiryBlock = block + 2_000_000;

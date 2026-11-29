@@ -64,7 +64,7 @@ describe('zod invoice validation', () => {
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
     // Built from the fixture fields (not hardcoded): the fixture rotates
-    // when it is paid (demo-001 -> demo-002, 29 Nov 2026) and the message
+    // when it is paid (demo-002 -> demo-003, 29 Nov 2026) and the message
     // must track it.
     expect(buildInvoiceMessage(BODY)).toBe(
       `tillmark-invoice-v1|qorechain-diana|9800|${DEMO_CANONICAL.contract}|${DEMO_CANONICAL.merchant}|${DEMO_CANONICAL.payee}|${DEMO_CANONICAL.amount}|uqor|${DEMO_CANONICAL.orderIdHash}|${DEMO_CANONICAL.expiryBlock}|${DEMO_CANONICAL.nonce}`,

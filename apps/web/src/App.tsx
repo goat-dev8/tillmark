@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Lenis from 'lenis';
 import { AppShell } from './components/AppShell';
 import { SignReviewHost } from './components/SignReviewHost';
-import { BrowserWalletProvider } from './components/BrowserWallet';
 import { WalletProvider } from './components/WalletConnect';
 import { Landing } from './pages/Landing';
 
@@ -27,8 +26,7 @@ export default function App() {
     <BrowserRouter>
       <SignReviewHost>
         <WalletProvider>
-          <BrowserWalletProvider>
-            <Suspense fallback={<main className="tm-page"><p>Loading…</p></main>}>
+          <Suspense fallback={<main className="tm-page"><p>Loading…</p></main>}>
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/about" element={<Navigate to="/" replace />} />
@@ -44,7 +42,6 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-          </BrowserWalletProvider>
         </WalletProvider>
       </SignReviewHost>
     </BrowserRouter>

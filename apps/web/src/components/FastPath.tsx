@@ -13,7 +13,7 @@ export function FastPath({ showNoWalletNote = true }: { showNoWalletNote?: boole
       <ol className="tm-fastpath__steps">
         <li>
           <strong>Connect</strong> — QoreX (or any EVM wallet) on the Diana testnet, chain 9800.
-          A browser wallet works too: create one on the Pay page and fund it with testnet QOR.
+          Fund it with testnet QOR from the <a href="https://dashboard.qorechain.io/faucet" target="_blank" rel="noreferrer">QoreChain dashboard faucet</a> (sign-in required, 100 QOR per claim, once a day — paste your <span className="tm-mono">qor1…</span> address there).
         </li>
         <li>
           <strong>Sign</strong> — one free proof: a short message, no transaction, no fee.
