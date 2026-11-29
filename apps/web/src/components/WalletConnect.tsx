@@ -392,8 +392,7 @@ export function WalletConnect({ variant = 'full' }: {
         {variant === 'full' && wallet.preConnectWrongNetwork && <QorexSwitchSteps />}
         {variant === 'full' && (
           <p className="tm-form__note" data-testid="wallet-onboarding">
-            First time? Your first signature is a free proof — one short message, no transaction, no fee.
-            QoreX shows you exactly what you sign before you approve.
+            First time? Your first signature is a free proof — no transaction, no fee.
           </p>
         )}
         {variant === 'full' && (

@@ -7,12 +7,12 @@ export function JudgesPage() {
   return (
     <div className="tm-page" data-testid="judges-page">
       <h1>Judges — verify in sixty seconds</h1>
-      <p className="tm-lead">No setup. No wallet needed for steps 1–4.</p>
+      <p className="tm-lead">No setup. Steps 1, 2 and 4 need no wallet; step 3&rsquo;s live revert needs a connected wallet funded with testnet QOR.</p>
       <ol className="tm-steps">
         <li><strong>0:00 — Open the demo invoice.</strong> <Link to="/pay/demo">/pay/demo</Link> shows the payee, amount and merchant before any payment.</li>
-        <li><strong>0:15 — Press the DEMO malware button.</strong> The payee changes; press Pay — the transaction reverts with BadMerchantSignature, no funds move.</li>
-        <li><strong>0:30 — Restore the payee.</strong> The confirm sheet shows the invoice as Key/Value rows — merchant, payee, amount, order, expiry, nonce — with the raw canonical message below.</li>
-        <li><strong>0:45 — Check the signature bytes.</strong> <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> — a real ML-DSA-87 signature, {ML_DSA_87_SIG_BYTES.toLocaleString()} bytes, made with the live test merchant's key and verified in Node before commit.</li>
+        <li><strong>0:15 — Press the DEMO malware button.</strong> The payee visibly changes to 0xdead…beef, and the page&rsquo;s on-chain check flips to invalid — no wallet needed to see the refusal on screen.</li>
+        <li><strong>0:30 — Watch the chain refuse it.</strong> With a connected, funded wallet, press Pay: the transaction is mined and reverts with BadMerchantSignature, and no funds move. Without a wallet, read the recorded one instead: <a href={explorerTx('0xa5770b4515b5d1b2669477743cf43438d6b6525a7d0c97532707167700161b16')} target="_blank" rel="noreferrer">tx 0xa5770b…</a>, block 10,964,547.</li>
+        <li><strong>0:45 — Restore the payee.</strong> Press Pay and the confirm sheet (&ldquo;Check before you pay&rdquo;) shows the invoice as Key/Value rows — merchant, payee, amount, order, expiry, nonce — with the raw canonical message below. The fixture signature itself ({ML_DSA_87_SIG_BYTES.toLocaleString()} bytes) is in <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span>.</li>
         <li><strong>1:00 — Read the chain facts.</strong> Chain id 9800, RPC <span className="tm-mono">https://evm-testnet.qore.host</span>, explorer <a href={EXPLORER} target="_blank" rel="noreferrer">{EXPLORER}</a>. Contract: {CONTRACT_DEPLOYED ? <>deployed — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a></> : 'not deployed yet — the demo runs on the live test merchant\'s key, stated on every page'}.</li>
       </ol>
       <FastPath showNoWalletNote={false} />
@@ -48,7 +48,7 @@ export function JudgesPage() {
           },
           {
             label: 'Limits',
-            value: 'A real payment needs a payer with a registered PQ key and an open EVM window. Testnet QOR is not money. Counts are team test runs.',
+            value: 'Paying needs a funded wallet on Diana (chain 9800). An account with a registered PQ key pays through an open EVM window; an account with no registered PQ key pays with a plain EVM transaction — no window needed. Testnet QOR is not money. Counts are team test runs.',
           },
         ]}
       />

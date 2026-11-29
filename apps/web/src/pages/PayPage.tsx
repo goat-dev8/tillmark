@@ -554,7 +554,7 @@ export function PayPage() {
             >
               <span>{tampered ? 'DEMO: restore real payee' : 'DEMO malware: swap the payee'}</span>
             </button>
-            <p className="tm-pay__demo-note">Demo only: rewrites the payee on this page. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature). The failing tx hash is shown here, full hash with an explorer link.</p>
+            <p className="tm-pay__demo-note">Demo only: rewrites the payee on this page. Paying with the swapped payee broadcasts a transaction that reverts on chain with BadMerchantSignature — the contract refuses it, so no funds move. The failing tx hash is shown here in full, with an explorer link.</p>
           </div>
         </div>
       </div>

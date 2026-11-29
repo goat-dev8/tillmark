@@ -369,7 +369,7 @@ export function MerchantPage() {
   const invSigBytes = invResult?.signature ? (invResult.signature.length - 2) / 2 : 0;
   // The envelope is the format `tillmark publish-invoice` reads: body +
   // signature + digest, so the signed invoice can leave this page even
-  // with no invoice server configured (N-1).
+  // if the invoice server is unreachable (N-1).
   const invEnvelope = invResult?.body && invResult?.digest && invResult?.signature
     ? JSON.stringify({ id: invResult.digest.slice(2, 18), body: invResult.body, signature: invResult.signature, message: buildCanonicalMessage(invResult.body), digest: invResult.digest }, null, 2)
     : '';
