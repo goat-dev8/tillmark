@@ -145,7 +145,7 @@ function Receipt() {
               <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 3} /></strong></div>
               <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 7} /></strong></div>
               <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 3} /></strong></div>
-              <div><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
+              <div className="tm-ledger__block"><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
               <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
             </div>
             <p className="tm-receipt__note">Counts are from team test runs on Diana testnet, 29 Nov 2026 — not outside users. They are read from the recorded snapshot until the indexer is live; the snapshot file is <span className="tm-mono">public/snapshot.json</span>.</p>

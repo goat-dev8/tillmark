@@ -1,8 +1,17 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerTx, shortHash } from '../lib/chain';
+import { CONTRACT_ADDRESS, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, shortHash } from '../lib/chain';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
+
+/** Live receipts from the v2 contract's own test run (29 Nov 2026,
+ *  docs/DEPLOY.md) — team test runs, not outside users. */
+const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
+  { label: 'Genuine pay — 0.01 QOR, Paid event emitted, paid() = true', tx: '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', block: 10954820, outcome: 'Paid · status 1' },
+  { label: 'Swapped payee — reverted BadMerchantSignature, no funds moved', tx: '0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b', block: 10954822, outcome: 'Reverted · status 0' },
+  { label: 'Replay of the paid invoice — reverted, invoice already paid', tx: '0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492', block: 10954826, outcome: 'Reverted · status 0' },
+  { label: 'Expired invoice — reverted, invoice expired', tx: '0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8', block: 10954829, outcome: 'Reverted · status 0' },
+];
 
 export function CheckPage() {
   const { hash } = useParams<{ hash?: string }>();
@@ -11,6 +20,12 @@ export function CheckPage() {
   const [digest, setDigest] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function copyDigest() {
+    try { await navigator.clipboard.writeText(demoDigest); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { /* clipboard unavailable — the digest below is selectable text */ }
+  }
 
   // The demo digest is keccak256 of the canonical message — the same digest
   // PayPage recomputes from the body and the contract hashes on chain.
@@ -49,6 +64,22 @@ export function CheckPage() {
         <button className="tm-btn tm-btn--primary" type="submit" disabled={busy}><span>{busy ? 'Checking…' : 'Verify hash'}</span></button>
       </form>
       <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo}>Try the demo invoice digest</button> — the one hash this page can verify today.</p>
+      <h2>How verification works</h2>
+      <ol className="tm-steps">
+        <li><strong>Digest.</strong> The invoice digest is keccak256 of the canonical message (<span className="tm-mono">tillmark-invoice-v1|qorechain-diana|…</span>). The contract hashes the same bytes — a different body can never produce the same digest.</li>
+        <li><strong>Signature.</strong> <span className="tm-mono">Checkout.pay</span> checks the merchant key on chain first (<span className="tm-mono">pqcKeyStatus</span>: registered, ML-DSA-87, proof of possession) and then <span className="tm-mono">pqcVerify</span> over the prefixed message. A swapped payee fails the check and the transfer never runs.</li>
+        <li><strong>Receipt.</strong> The receipt is the Paid event on chain — invoice hash, merchant, payer, amount. Paste a transaction hash above to check it.</li>
+      </ol>
+      <h2>Receipts on chain right now</h2>
+      <p className="tm-form__note">Team test runs on the v2 contract (<a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{shortHash(CONTRACT_ADDRESS)}</a>), 29 Nov 2026 — not outside users. <Tag kind="RECORDED" title="Recorded 29 Nov 2026, team test runs on Diana" /></p>
+      <ul className="tm-list">
+        {LIVE_RECEIPTS.map((r) => (
+          <li key={r.tx}><a href={explorerTx(r.tx)} target="_blank" rel="noreferrer"><strong>{r.outcome}</strong> — {r.label} · tx <span className="tm-mono">{shortHash(r.tx)}</span> · block {r.block.toLocaleString()}</a></li>
+        ))}
+      </ul>
+      <p className="tm-form__note">The demo invoice digest, for copy-paste: <span className="tm-mono tm-break">{demoDigest}</span>{' '}
+        <button type="button" className="tm-linklike" onClick={() => void copyDigest()}>{copied ? 'Copied ✓' : 'Copy digest'}</button></p>
+      <p className="tm-form__note">What the indexer will add: once it is live, any transaction hash above will resolve to its receipt here (invoice hash, merchant, payer, amount) instead of only the demo digest verifying locally.</p>
       {error && <p className="tm-notice" role="alert">{error}</p>}
       {notFound && <p className="tm-notice" role="alert">No receipt matches this hash in the demo set. The indexer will serve real receipts when it is live — until then only the demo invoice digest verifies here.</p>}
       {hash && !digest && !notFound && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}

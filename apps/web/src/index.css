@@ -151,7 +151,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .tm-check__track { fill: none; stroke: rgba(27, 24, 21, 0.25); stroke-width: 2; }
 .tm-check__ring { fill: none; stroke: var(--tm-till); stroke-width: 2.5; }
 .tm-check__tick { fill: none; stroke: var(--tm-till); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.tm-receipt { background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 18px; padding: 20px; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); }
+.tm-receipt { background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 18px; padding: 20px; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); margin-bottom: 20px; }
+/* The 6px solid shadow extends below the card's border box; Tailwind's
+ * preflight zeroes <p> margins, so a caption flush under the card has
+ * its first line swallowed by the dark shadow band (dark text on dark
+ * shadow reads as clipped glyphs — nightly T-2 on /pay/demo). The
+ * 20px clearance below every receipt card keeps the next line clear. */
 .tm-receipt__foot { font-size: 13px; color: var(--tm-muted); margin: 12px 0 0; }
 .tm-kv { display: grid; gap: 8px; margin: 0; }
 .tm-kv > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; border-bottom: 1px dashed rgba(27, 24, 21, 0.25); padding-bottom: 8px; }
@@ -232,8 +237,11 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-pay__demo-note { font-size: 13px; color: var(--tm-muted); }
 .tm-list { list-style: none; padding: 0; display: grid; gap: 8px; }
 .tm-list a { display: block; padding: 12px 14px; border: 1px solid rgba(27, 24, 21, 0.3); border-radius: 10px; text-decoration: none; color: var(--tm-ink); overflow-wrap: anywhere; }
-.tm-steps { display: grid; gap: 16px; padding-left: 20px; }
-.tm-steps li { padding: 8px 0; }
+/* display:grid blockifies the <li>s, which drops their native markers
+ * (an <ol> with no visible numbers). A CSS counter restores them. */
+.tm-steps { display: grid; gap: 16px; padding-left: 0; counter-reset: tm-step; }
+.tm-steps li { padding: 8px 0 8px 28px; counter-increment: tm-step; position: relative; }
+.tm-steps li::before { content: counter(tm-step) "."; position: absolute; left: 0; top: 8px; font-weight: 700; }
 
 /* confirm sheet */
 .tm-scrim { position: fixed; inset: 0; background: rgba(20, 18, 16, 0.55); z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
@@ -248,6 +256,13 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-nav__end { margin-left: auto; }
   .tm-dash__grid, .tm-pay__grid { grid-template-columns: 1fr; }
   .tm-ledger > div { flex-basis: 45%; border-left: none; border-top: 1px dashed rgba(27, 24, 21, 0.35); padding-left: 0; }
+  /* Nightly T-1: the "Latest Diana block" row is a nowrap flex row whose
+   * live min-content (~397px: label + 9-digit block + "live from Diana
+   * RPC") exceeds a 45%-basis cell (~141px on a 390px phone), so it ran
+   * 66px past the receipt card's right edge. The block row takes the
+   * full width and wraps, so the note drops to a second line instead. */
+  .tm-ledger__block { flex-basis: 100% !important; flex-wrap: wrap; }
+  .tm-ledger__note { white-space: normal; }
   .tm-ledger > div:nth-child(-n+2) { border-top: none; }
   .tm-flow__tickets { grid-template-columns: 1fr; }
   .tm-flow__arrow { display: none; }
@@ -350,6 +365,11 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-sigart { margin-top: 28px; }
   .tm-sigart__canvas { height: 140px; }
   .tm-browser { margin-top: 32px; }
+  /* Nightly T-3: the absolute REVERTED stamp (top:16 right:18) sits on
+   * top of "TILLMARK · TAMPERED" once the card narrows to ~272px — the
+   * stamp covered the word TAMPERED. On phones the stamp flows below
+   * the title, right-aligned, so the title is fully readable. */
+  .tm-receipt__tampered .tm-receipt__stamp { position: static; display: block; width: fit-content; margin: 0 0 12px auto; }
 }
 .tm-hero-flow { display: grid; grid-template-columns: 1fr 96px 1fr 96px 1fr 96px 1fr; gap: 0; align-items: stretch; }
 .tm-hero-node { position: relative; z-index: 1; display: flex; flex-direction: column; background: rgba(255, 253, 246, 0.06); border: 1px solid rgba(255, 253, 246, 0.25); border-radius: 16px; padding: 18px 16px 16px; }

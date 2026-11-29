@@ -94,7 +94,10 @@ export function HeroDiagram() {
         <MarchingConnector label="4,627-byte sig" sub="ML-DSA-87" />
         <NodeCard n={2} title="Sign" sub="ML-DSA-87 key, PoP-proven">
           <MiniSeal />
-          <p className="tm-mono tm-hero-sig">sig {DEMO_SIGNATURE_HEX.slice(0, 26)}…<br />4,627 bytes · the real demo signature</p>
+          {/* Short fragment on purpose: 26 hex chars wrapped mid-token
+           * ("…784c / b55…") in the 214px node (nightly T-6). 18 chars
+           * fits the node on one line. */}
+          <p className="tm-mono tm-hero-sig">sig {DEMO_SIGNATURE_HEX.slice(0, 18)}…<br /><span style={{ fontSize: 10 }}>4,627 bytes · demo signature</span></p>
           <dl className="tm-hero-mini">
             <div><dt>Algorithm</dt><dd>ML-DSA-87</dd></div>
             <div><dt>Public key</dt><dd>2,592 bytes</dd></div>

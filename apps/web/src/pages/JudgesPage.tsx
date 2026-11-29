@@ -10,7 +10,7 @@ export function JudgesPage() {
       <ol className="tm-steps">
         <li><strong>0:00 — Open the demo invoice.</strong> <Link to="/pay/demo">/pay/demo</Link> shows the payee, amount and merchant before any payment.</li>
         <li><strong>0:15 — Press the DEMO malware button.</strong> The payee visibly changes; press Pay and read the refusal: “invoice signature does not match payee”.</li>
-        <li><strong>0:30 — Restore the payee and open the raw payload.</strong> The confirm sheet shows the canonical message in plain Key/Value rows.</li>
+        <li><strong>0:30 — Restore the payee and open the raw payload.</strong> The confirm sheet shows the invoice in plain Key/Value rows — merchant, payee, amount, order, expiry, nonce — with the raw canonical message in the open details box below it.</li>
         <li><strong>0:45 — Check the signature bytes.</strong> <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> — a real ML-DSA-87 signature, {ML_DSA_87_SIG_BYTES.toLocaleString()} bytes, generated and verified in Node before commit.</li>
         <li><strong>1:00 — Read the chain facts.</strong> Chain id 9800, RPC <span className="tm-mono">https://evm-testnet.qore.host</span>, explorer <a href={EXPLORER} target="_blank" rel="noreferrer">{EXPLORER}</a>. Contract: {CONTRACT_DEPLOYED ? <>deployed — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a></> : 'not deployed yet — the demo runs on the fixture key, stated on every page'}.</li>
       </ol>
