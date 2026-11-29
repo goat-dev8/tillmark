@@ -418,3 +418,12 @@ refusals), so the ledger, the snapshot and /check agree exactly. A
 vitest regression (`src/lib/__tests__/snapshot.test.ts`) now fails the
 build if the snapshot counts ever drift from the hash lists again, or
 if a refusal hash in the snapshot is missing from /check.
+
+Update — demo-003 live pay (29 Nov 2026, ~21:06 UTC): demo-003 was paid
+live (tx `0x2df33274…`, block 10988242, `Paid` event invoiceHash
+`0x8096087d…`, `paid(digest)` true afterwards), so the snapshot moved
+6 → **7 paid** and 6 → **7 signed/invoices** (commits `73bbecd` +
+`dc5dc06`); refusals unchanged at 18. The section above is the record
+as written before that pay — it is not rewritten. demo-003 is now
+historic-paid; the current unpaid hero fixture is demo-004 (digest
+`0xfe6da572…`, `paid()` false, verified live 29 Nov 2026 ~23:30 EET).

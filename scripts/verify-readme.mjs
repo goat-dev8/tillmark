@@ -85,9 +85,9 @@ check('deploy tx status 1', deployRc && parseInt(deployRc.status, 16) === 1);
 check('deploy tx block is 10954801', deployRc && parseInt(deployRc.blockNumber, 16) === DEPLOY_BLOCK);
 
 // --- 4. Snapshot counts -------------------------------------------------------
-check('snapshot paid count is 6', snapshot.paid === 6 && snapshot.paid_txs.length === 6, `paid=${snapshot.paid} txs=${snapshot.paid_txs.length}`);
+check('snapshot paid count is 7', snapshot.paid === 7 && snapshot.paid_txs.length === 7, `paid=${snapshot.paid} txs=${snapshot.paid_txs.length}`);
 check('snapshot refusal count is 18', snapshot.refusals === 18 && snapshot.refusal_txs.length === 18, `refusals=${snapshot.refusals} txs=${snapshot.refusal_txs.length}`);
-check('snapshot invoice count is 6', snapshot.invoices === 6 && snapshot.invoice_hashes.length === 6);
+check('snapshot invoice count is 7', snapshot.invoices === 7 && snapshot.invoice_hashes.length === 7);
 
 // --- 5. Paid txs: receipt + Paid event + paid() ------------------------------
 const paidSel = ethers.keccak256(ethers.toUtf8Bytes('paid(bytes32)')).slice(0, 10);
@@ -167,11 +167,11 @@ for (const [name, needle] of [
   ['README names the deploy tx', DEPLOY_TX.toLowerCase()],
   ['README names the code hash', CODE_HASH.toLowerCase()],
   ['README links the QCAI report', 'QCAIA-1795976622010-1A4CCE5F'],
-  ['README states 6 paid / 18 refused', null],
+  ['README states 7 paid / 18 refused', null],
   ['README has a Last verified line', 'Last verified:'],
 ]) {
   if (needle) check(name, readme.toLowerCase().includes(needle.toLowerCase()));
-  else check(name, /6 paid/.test(readme) && /18 refused/.test(readme));
+  else check(name, /7 paid/.test(readme) && /18 refused/.test(readme));
 }
 
 // --- 10. Every link in the README answers ---------------------------------------

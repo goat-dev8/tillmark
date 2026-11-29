@@ -9,7 +9,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 
 **Testnet only** — QoreChain Diana, EVM chain id 9800. Testnet QOR is not money.
 
-- **Live site:** <https://tillmark.vercel.app> — landing, `/pay/demo` (demo-003),
+- **Live site:** <https://tillmark.vercel.app> — landing, `/pay/demo` (demo-004),
   `/check` (verify a receipt), `/judges` (verify in sixty seconds)
 - **Live contract:** [`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`](https://explore.qore.network/address/0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e)
 - **QCAI Stage 1 audit:** **75/100, MEDIUM** (0 Critical, 2 High, 2 Medium, 2 Low) —
@@ -23,7 +23,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
-> **Last verified: 29 Nov 2026** (chain head 10,986,758 at verification time).
+> **Last verified: 29 Nov 2026** (chain head 10,991,301 at verification time).
 > Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
@@ -67,15 +67,17 @@ classical — see [Limits](#limits--what-tillmark-does-not-do).
 | Invoice digest | `keccak256(canonical message)` — the `paid[]` key and the `Paid` event's invoice hash |
 | `orderId` binding | the merchant signs `keccak256(utf8(orderId))` as `orderIdHash`; `_parseInvoice` recomputes it, so a tampered link cannot show the payer one order while paying for another |
 
-The live demo invoice (**demo-003**, the current fixture in
+The live demo invoice (**demo-004**, the current fixture in
 `apps/web/src/lib/signatureFixture.json`) — every value below was recomputed
-by hand during this README's verification:
+by hand during this README's verification. demo-003 was paid live (tx
+`0x2df33274…`, block 10988242) and now reads as paid/receipt — it is history,
+not the current demo.
 
 | Field | Value |
 |---|---|
-| Order / nonce / expiry block | `demo-003` / `3673986862` / `12984187` |
-| `orderIdHash` | `0xc8d362bab8cb006cdd85d0aba37880ec29d69fb16c322aa1283f58fa3349756b` — equals `keccak256("demo-003")` |
-| Digest | `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6` — equals `keccak256(canonical message)` |
+| Order / nonce / expiry block | `demo-004` / `1440681830` / `12988306` |
+| `orderIdHash` | `0xb17ba5edc230dada6660daab6dddc33709f1bf04631b949f7d3cc59bbcf4e70b` — equals `keccak256("demo-004")` |
+| Digest | `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138` — equals `keccak256(canonical message)` |
 | Merchant = payee | `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f` (`qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`) — a self-pay test invoice |
 | Amount | `10000000000000000` wei = 0.01 QOR, denom `uqor` |
 | Status | **Unpaid** — `paid(digest)` is `false`; try it at `/pay/demo` |
@@ -123,11 +125,11 @@ The first test merchant (`0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07`) was **ret
 are no longer trusted. The current merchant key lives only in the operator's
 environment, never in the repo. Full record: `docs/DEPLOY.md`.
 
-## Proof — genuine pays: 7
+## Proof — genuine pays: 8
 
 Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
-`paid(invoiceHash) == true`. All seven were re-checked from receipts and
-`eth_call` during this README's verification (chain head 10,984,647).
+`paid(invoiceHash) == true`. All eight were re-checked from receipts and
+`eth_call` during this README's verification (chain head 10,991,301).
 
 | # | Invoice | Tx | Block | Contract | `Paid` event invoiceHash |
 |---|---|---|---|---|---|
@@ -138,6 +140,7 @@ Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
 | 5 | (v2 run 1) | [`0xc66d90a0…`](https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267) | 10954820 | v2 | `0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0` |
 | 6 | demo-001 | [`0x604b6dbd…`](https://explore.qore.network/tx/0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e) | 10960770 | v2 | `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e` |
 | 7 | demo-002 | [`0xe3e6689c…`](https://explore.qore.network/tx/0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a) | 10964508 | v2 | `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635` |
+| 8 | demo-003 | [`0x2df33274…`](https://explore.qore.network/tx/0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9) | 10988242 | v2 | `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6` |
 
 Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`,
 `0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1`,
@@ -145,15 +148,16 @@ Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239
 `0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db`,
 `0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267`,
 `0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e`,
-`0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`.
+`0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`,
+`0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9`.
 
 **Counts, stated exactly.** The live snapshot (`apps/web/public/snapshot.json`,
-captured 29 Nov 2026 16:06 UTC) records **6 paid / 18 refused / 6 signed** —
-that is 4 v1 pays + 2 v2 pays in `paid_txs`; demo-001's v2 pay (tx `0x604b6dbd…`,
+captured 29 Nov 2026 20:25 UTC) records **7 paid / 18 refused / 7 signed** —
+that is 4 v1 pays + 3 v2 pays in `paid_txs`; demo-001's v2 pay (tx `0x604b6dbd…`,
 block 10960770) is recorded in `docs/DEPLOY.md` and in the indexer, not in the
-snapshot, making **7 genuine pays in total**. All 7 payers and merchants are
+snapshot, making **8 genuine pays in total**. All 8 payers and merchants are
 team test runs (demo merchant + demo payer), **not outside users**. The
-indexer's `/api/paid` lists the 3 v2 pays (`paidCount: 3` at the last check).
+indexer's `/api/paid` lists the 4 v2 pays (`paidCount: 4` at the last check).
 
 Gas note (recorded, from the live runs in `docs/DEPLOY.md`): a `pay` call costs
 ~590k gas (`eth_estimateGas` 590,512–590,800). Diana receipt `gasUsed` is
@@ -266,9 +270,9 @@ check; the mocks only let the suite run off chain.
 | Claim | Status | Meaning |
 |---|---|---|
 | Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
-| Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 3`, `lastError: null`, `lastScannedBlock: 10984690` (29 Nov 18:50 UTC). |
-| Counts 6 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 16:06 UTC) + demo-001's pay in `docs/DEPLOY.md` = 7 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
-| demo-003 invoice | **DEMO** | A real signed invoice, unpaid, for anyone to try at `/pay/demo`. Merchant = payee (self-pay test). |
+| Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 4`, `lastError: null`, `lastScannedBlock: 10991254` (29 Nov 21:30 UTC). |
+| Counts 7 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 20:25 UTC) + demo-001's pay in `docs/DEPLOY.md` = 8 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
+| demo-004 invoice | **DEMO** | A real signed invoice, unpaid, for anyone to try at `/pay/demo`. Merchant = payee (self-pay test). demo-003 was paid live (tx `0x2df33274…`, block 10988242) and now reads as paid/receipt — it is history, not the current demo. |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
 | Harsh QA defects, 29 Nov 2026 (VM) | **17/21 FIXED, LIVE** | 21 defects counted (M13's "wall" does not exist in the shipped build — the Judges facts are labelled rows, not one paragraph). 17 fixed in the round and live on Vercel: H1+H2, M4, M6–M12, M14, L1–L6 (fix commits `3340bdf`, `bc625b4`, `78ed670`, `3609083`, `cc7a05d`). M2 judged a false positive (the phone mockup is illustrative, not a payment record); M1, M3, M5 were already fixed before the round. Suites re-run 29 Nov 2026: forge 44/44, web vitest 120/120. Full report: `~/workspace/qorechain-friend/harsh-qa-vm-2026-11-29-tillmark.md` (outside this repo). |
 | Outside users | **NONE YET** | All pays and refusals are team test runs. No outside payer or merchant has used Tillmark. |
@@ -306,7 +310,7 @@ server; a payer who pastes an address from an untrusted chat message.
   marked paid).
 - **Testnet only.** Diana is a testnet; QOR here is not money, and testnet
   state can be reset.
-- **The demo fixture is a self-pay.** demo-003's merchant and payee are the
+- **The demo fixture is a self-pay.** demo-004's merchant and payee are the
   same address; a real invoice pays a different address. The mechanism is
   identical — the pay page says so on screen.
 - **No privacy.** Invoice bodies, signatures, and payments are public on chain
@@ -332,7 +336,7 @@ Captured 29 Nov 2026 ~23:22 EET from the live site (`https://tillmark.vercel.app
 — no wallet was connected for any shot (nothing was approved or paid). The
 landing's Diana block reads live from the RPC (block 10,990,935 at capture);
 the pay page's below-the-fold verification strip reads `paid()` live
-(demo-003 unpaid — visible in the pay shot, which is now a full 1920×1080
+(demo-004 unpaid — visible in the pay shot, which is now a full 1920×1080
 viewport instead of the old 780px crop) and the check page's demo digest
 resolves to "Unpaid on chain." live. Re-capture: `node apps/web/shot-live.mjs`
 (Chrome-for-Testing over CDP :9226, with live gates that fail the run if a
@@ -342,8 +346,8 @@ read falls back to the snapshot).
 |---|---|
 | ![Landing, desktop 1920px](docs/screenshots/landing-desktop.png) | Landing hero: "Pay only the signed invoice." + the 4,627-byte signature landscape |
 | ![Landing, mobile 390px](docs/screenshots/landing-mobile.png) | Landing hero on a 390px viewport |
-| ![Pay demo-003, desktop 1920px](docs/screenshots/pay-desktop.png) | `/pay/demo`: the receipt (merchant, payee, 0.01 QOR, order, expiry, nonce), raw canonical message, QR, and the DEMO-malware swap button |
-| ![Pay demo-003, mobile 390px](docs/screenshots/pay-mobile.png) | Same receipt on a 390px viewport |
+| ![Pay demo-004, desktop 1920px](docs/screenshots/pay-desktop.png) | `/pay/demo`: the receipt (merchant, payee, 0.01 QOR, order, expiry, nonce), raw canonical message, QR, and the DEMO-malware swap button |
+| ![Pay demo-004, mobile 390px](docs/screenshots/pay-mobile.png) | Same receipt on a 390px viewport |
 | ![Judges, desktop 1920px](docs/screenshots/judges-desktop.png) | `/judges`: verify in sixty seconds, with chain facts |
 | ![Check, desktop 1920px](docs/screenshots/check-desktop.png) | `/check`: verify a receipt by tx hash, with the on-chain receipts list |
 
@@ -374,8 +378,8 @@ Contract API for integrators: `CONTRACT_API.md`. Full deploy log:
    (`paid()` returned `false` for `0x5599…`, `true` for `0x4078…`). Both files
    are corrected in this commit; `scripts/verify-readme.mjs` now checks every
    snapshot invoice hash against the `Paid` events so this cannot recur silently.
-2. **Snapshot vs indexer counts.** The snapshot says 6 paid; the indexer says
-   `paidCount: 3` (v2 only) and the true total is 7 pays including demo-001.
+2. **Snapshot vs indexer counts.** The snapshot says 7 paid; the indexer says
+   `paidCount: 4` (v2 only) and the true total is 8 pays including demo-001.
    All three numbers are correct under different scopes — the README states the
    scope of each instead of picking one.
 3. **The `/check` page copy says "until the indexer is live".** The indexer
