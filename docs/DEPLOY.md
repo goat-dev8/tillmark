@@ -60,3 +60,33 @@ Amount per invoice: 0.01 QOR (10,000,000,000,000,000 wei).
 Gas note: Diana receipt `gasUsed` is floored at 50% of the gas limit, so
 the receipt numbers above are upper bounds when the limit was loose; the
 `eth_estimateGas` figure is the tighter estimate.
+
+## Live tests (29 Nov 2026, Diana)
+
+Payer: `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48` (deployer, open EVM window). Merchant: `0x074af037910ae6cd708781df7efcd84d4ed1fd07`.
+Amount per invoice: 0.01 QOR (10,000,000,000,000,000 wei).
+
+- contract: 0x404d346148ca754257f6c24e673afa4bd32617b9
+- merchant: 0x074af037910ae6cd708781df7efcd84d4ed1fd07 (payee for the genuine invoice)
+- payer: 0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48 block: 10943160
+- invoiceHash: 0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1
+- staticCall genuine: would succeed
+- pay eth_estimateGas: 590524
+- GENUINE PAY tx: 0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655 status=1 block=10943163 gasLimit=649576 gasUsed(receipt)=585523
+- explorer: https://explore.qore.network/tx/0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655
+- merchant balance change wei: 10000000000000000 (expect 10000000000000000)
+- paid(invoiceHash) on chain: true
+- Paid event present: true invoiceHash=0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1 merchant=0x074af037910ae6cd708781df7efcd84d4ed1fd07 payer=0xb9c49f02fbcfad4390a255f5647410e2e38d0d48
+- staticCall swapped-payee: invoice signature does not match
+- SWAPPED-PAYEE tx: 0x0188252b35c53602466c2c4e39a2fb39fc41721cb8ee8437a126c8e65c6f3689 status=0 (expect 0) block=10943168 gasUsed(receipt)=555891
+- explorer: https://explore.qore.network/tx/0x0188252b35c53602466c2c4e39a2fb39fc41721cb8ee8437a126c8e65c6f3689
+- staticCall replay: invoice already paid
+- REPLAY tx: 0xc80ceb75c18e33b72bf0159379455970ed58d26c85e4bce2a08ed43cd8f5de0b status=0 (expect 0) block=10943170 gasUsed(receipt)=445227
+- explorer: https://explore.qore.network/tx/0xc80ceb75c18e33b72bf0159379455970ed58d26c85e4bce2a08ed43cd8f5de0b
+- staticCall expired: invoice expired
+- EXPIRED tx: 0x663847ea3a4444028c5def63eafb706317d33378ad57e4abcbeac74d27b03dc7 status=0 (expect 0) block=10943172 gasUsed(receipt)=442967
+- explorer: https://explore.qore.network/tx/0x663847ea3a4444028c5def63eafb706317d33378ad57e4abcbeac74d27b03dc7
+
+Gas note: Diana receipt `gasUsed` is floored at 50% of the gas limit, so
+the receipt numbers above are upper bounds when the limit was loose; the
+`eth_estimateGas` figure is the tighter estimate.

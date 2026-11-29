@@ -62,7 +62,7 @@ describe('zod invoice validation', () => {
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
     expect(buildInvoiceMessage(BODY)).toBe(
-      'tillmark-invoice-v1|qorechain-diana|9800|0x0000000000000000000000000000000000000000|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|2500000000000000000|uqor|9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08|4823100|7',
+      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|2500000000000000000|uqor|9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08|12941959|7',
     );
   });
   it('a swapped payee changes the message (so verification must fail)', () => {

@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
-import { JudgeChecklist } from '../components/Sections';
-import { CONTRACT_DEPLOYED, DEMO_INVOICE, EXPLORER, ML_DSA_87_SIG_BYTES } from '../lib/chain';
+import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, DEMO_INVOICE, EXPLORER, ML_DSA_87_SIG_BYTES, explorerAddress } from '../lib/chain';
 
 export function JudgesPage() {
   return (
@@ -12,10 +11,9 @@ export function JudgesPage() {
         <li><strong>0:15 — Press the DEMO malware button.</strong> The payee visibly changes; press Pay and read the refusal: “invoice signature does not match payee”.</li>
         <li><strong>0:30 — Restore the payee and open the raw payload.</strong> The confirm sheet shows the canonical message in plain Key/Value rows.</li>
         <li><strong>0:45 — Check the signature bytes.</strong> <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> — a real ML-DSA-87 signature, {ML_DSA_87_SIG_BYTES.toLocaleString()} bytes, generated and verified in Node before commit.</li>
-        <li><strong>1:00 — Read the chain facts.</strong> Chain id 9800, RPC <span className="tm-mono">https://evm-testnet.qore.host</span>, explorer <a href={EXPLORER} target="_blank" rel="noreferrer">{EXPLORER}</a>. Contract: {CONTRACT_DEPLOYED ? 'deployed (address in src/lib/chain.ts)' : 'not deployed yet — the demo runs on the fixture key, stated on every page'}.</li>
+        <li><strong>1:00 — Read the chain facts.</strong> Chain id 9800, RPC <span className="tm-mono">https://evm-testnet.qore.host</span>, explorer <a href={EXPLORER} target="_blank" rel="noreferrer">{EXPLORER}</a>. Contract: {CONTRACT_DEPLOYED ? <>deployed — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a></> : 'not deployed yet — the demo runs on the fixture key, stated on every page'}.</li>
       </ol>
-      <JudgeChecklist />
-      <p className="tm-notice">Honest limits, stated plainly: the checkout contract is not deployed yet, so no real Paid transaction exists; the demo refusal is a pre-flight check of the same message math the contract will run. Testnet QOR is not money. Counts on the landing page are team test runs.</p>
+      <p className="tm-notice">Honest limits, stated plainly: the checkout contract is deployed on Diana — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a> — and genuine pays plus swapped-payee, replay and expired reverts are recorded in <span className="tm-mono">docs/DEPLOY.md</span>. The demo invoice itself is a fixture signed with the demo key (not the live merchant key), so its refusal in the browser is a pre-flight check of the same message math the contract runs; a real payment needs a payer with a registered PQ key and an open EVM window. Testnet QOR is not money. Counts on the landing page are team test runs.</p>
       <p><Link className="tm-btn tm-btn--primary" to="/pay/demo"><span>Open the demo invoice</span></Link></p>
       <p>Demo merchant: <span className="tm-mono">{DEMO_INVOICE.merchant}</span> · amount 2.50 QOR (testnet) · order hash <span className="tm-mono">{DEMO_INVOICE.orderIdHash.slice(0, 16)}…</span></p>
     </div>

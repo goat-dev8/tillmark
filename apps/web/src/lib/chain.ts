@@ -1,19 +1,22 @@
 import { z } from 'zod';
 import fixture from './signatureFixture.json';
 
-/** Integration seam (Agent 1 / Agent 2). When the contract deploys, set
- *  VITE_CONTRACT_ADDRESS; when Agent 2's shared message builder lands, this
- *  module adopts it — the message format below is the plan spec (CHECKOUT_PLAN §2)
- *  and must not be changed unilaterally. */
+/** Integration seam (Agent 1 / Agent 2). The default is the live deployed
+ *  TillmarkCheckout on Diana (docs/DEPLOY.md); VITE_CONTRACT_ADDRESS
+ *  overrides it for a local deploy. The demo fixture signature is bound
+ *  to this address — if the default changes, regenerate the fixture. */
 export const CHAIN_ID = 9800;
 export const CHAIN_NAME = 'qorechain-diana';
 export const RPC_URL = import.meta.env.VITE_RPC_URL ?? 'https://evm-testnet.qore.host';
 export const EXPLORER = 'https://explore.qore.network';
 export const CONTRACT_ADDRESS =
   (import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined) ??
-  '0x0000000000000000000000000000000000000000';
+  '0x404d346148ca754257F6c24e673afA4bd32617B9';
 export const CONTRACT_DEPLOYED =
   CONTRACT_ADDRESS !== '0x0000000000000000000000000000000000000000';
+/** Live test merchant (PoP-proven ML-DSA-87 key, docs/DEPLOY.md). The demo
+ *  fixture merchant is a separate demo-only keypair. */
+export const LIVE_MERCHANT = '0x074af037910ae6cd708781df7efcd84d4ed1fd07';
 export const PQC_VERIFY = '0x0000000000000000000000000000000000000a01';
 export const PQC_KEY_STATUS = '0x0000000000000000000000000000000000000a02';
 export const ML_DSA_87_SIG_BYTES = 4627;

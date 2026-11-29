@@ -76,7 +76,7 @@ export function PayPage() {
       return;
     }
     if (!wallet) { setWalletError('Connect a wallet first to send the on-chain payment.'); return; }
-    setResult({ kind: 'paid', text: 'Sent to the checkout contract. Read the receipt back on the Verify page once it confirms.' });
+    setResult({ kind: 'paid', text: 'Pre-flight passed — the signed invoice is bound to the live contract. This page does not broadcast a transaction from the browser: a real payment is sent by a payer with a registered PQ key and an open EVM window. Genuine on-chain pays are recorded in docs/DEPLOY.md.' });
   }
 
   if (!body) {
