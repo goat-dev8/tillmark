@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FastPath } from '../components/FastPath';
 import { FactList } from '../components/bits';
 import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, DEMO_CANONICAL, DEMO_INVOICE, EXPLORER, ML_DSA_87_SIG_BYTES, explorerAddress, explorerTx, fromWei } from '../lib/chain';
 
 export function JudgesPage() {
+  useEffect(() => { document.title = 'Tillmark — Judges'; }, []);
   return (
     <div className="tm-page" data-testid="judges-page">
       <h1>Judges — verify in sixty seconds</h1>
@@ -48,7 +50,7 @@ export function JudgesPage() {
           },
           {
             label: 'Limits',
-            value: 'Paying needs a funded wallet on Diana (chain 9800). An account with a registered PQ key pays through an open EVM window; an account with no registered PQ key pays with a plain EVM transaction — no window needed. Testnet QOR is not money. Counts are team test runs.',
+            value: 'Paying needs a funded wallet on Diana (chain 9800). An account with a registered PQ key pays through an open EVM window; an account with no registered PQ key pays with a plain EVM transaction — no window needed. Counts are team test runs.',
           },
         ]}
       />

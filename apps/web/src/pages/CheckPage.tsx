@@ -38,6 +38,7 @@ const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string
 ];
 
 export function CheckPage() {
+  useEffect(() => { document.title = 'Tillmark — Verify a receipt'; }, []);
   const { hash } = useParams<{ hash?: string }>();
   const [input, setInput] = useState(hash ?? '');
   const [error, setError] = useState<string | null>(null);

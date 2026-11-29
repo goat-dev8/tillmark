@@ -149,6 +149,10 @@ test('dashboard shows Copy message to sign on first load', async ({ page }) => {
 
 test('dashboard creates a canonical invoice that opens as a payable QR link', async ({ page }) => {
   await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  // L1: the form no longer prefills the demo merchant — the merchant
+  // types their own addresses (or connects a wallet to prefill them).
+  await page.getByLabel('Merchant address (your payout account, lowercase)').fill('0x1111111111111111111111111111111111111111');
+  await page.getByLabel('Payee address (who gets paid)').fill('0x1111111111111111111111111111111111111111');
   await page.getByRole('button', { name: 'Create invoice body' }).click();
   await expect(page.getByTestId('invoice-created')).toBeVisible();
   await expect(page.getByTestId('invoice-created')).toContainText('keccak256(orderId)');

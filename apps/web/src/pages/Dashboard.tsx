@@ -52,21 +52,21 @@ function payLinkFor(body: CanonicalInvoiceBody): string {
 }
 
 export function Dashboard() {
+  useEffect(() => { document.title = 'Tillmark — Merchant app'; }, []);
   const wallet = useWallet();
-  const [form, setForm] = useState({ merchant: DEMO_INVOICE.merchant, payee: DEMO_INVOICE.payee, amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
-  // D18: the form used to ship pre-filled with the DEMO merchant/payee, so
-  // a merchant who pressed "Create invoice body" without editing created
-  // an invoice paying the demo merchant. Fill from the connected wallet
-  // instead — merchant is the signing account (QoreX signer when present),
-  // payee is the connected EVM account — but only while the fields still
-  // hold the demo defaults, so a merchant's own edits are never clobbered.
+  const [form, setForm] = useState({ merchant: '', payee: '', amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
+  // D18 / L1: the form used to ship pre-filled with the DEMO merchant/payee,
+  // so a merchant who pressed "Create invoice body" without editing created
+  // an invoice paying the demo merchant. The fields start empty — the
+  // merchant types their own payout account, or connects a wallet and the
+  // form fills from it (signing account as merchant, EVM account as payee).
   useEffect(() => {
     if (!wallet.address) return;
     const signer = wallet.signer?.evmAddress ?? wallet.address;
     setForm((f) => ({
       ...f,
-      merchant: f.merchant === DEMO_INVOICE.merchant ? signer.toLowerCase() : f.merchant,
-      payee: f.payee === DEMO_INVOICE.payee ? wallet.address!.toLowerCase() : f.payee,
+      merchant: f.merchant === '' ? signer.toLowerCase() : f.merchant,
+      payee: f.payee === '' ? wallet.address!.toLowerCase() : f.payee,
     }));
   }, [wallet.address, wallet.signer]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -144,8 +144,8 @@ export function Dashboard() {
       <StartHere state={startState} />
       <div className="tm-dash__grid">
         <form onSubmit={create} className="tm-form" aria-label="Create invoice">
-          <label>Merchant address (your payout account, lowercase)<input value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" /><span>{errors.merchant}</span></label>
-          <label>Payee address (who gets paid)<input value={form.payee} onChange={(e) => setForm({ ...form, payee: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" /><span>{errors.payee}</span></label>
+          <label>Merchant address (your payout account, lowercase)<input value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" placeholder="0x… — your payout account" /><span>{errors.merchant}</span></label>
+          <label>Payee address (who gets paid)<input value={form.payee} onChange={(e) => setForm({ ...form, payee: e.target.value.toLowerCase() })} inputMode="text" autoComplete="off" placeholder="0x… — who gets paid" /><span>{errors.payee}</span></label>
           <label>Amount (QOR, testnet)<input value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} inputMode="decimal" /><span>{errors.amount}</span></label>
           <label>Order id<input value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} /><span>{errors.orderId}</span></label>
           <label>Expiry (blocks from now)<input type="number" value={form.expiryBlocks} onChange={(e) => setForm({ ...form, expiryBlocks: Number(e.target.value) })} min={1} /><span>{errors.expiryBlocks}</span></label>

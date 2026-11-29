@@ -283,6 +283,12 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-nav__links, .tm-nav__net { display: none; }
   .tm-nav__menu { display: block; }
   .tm-nav__end { margin-left: auto; }
+  /* M9: at 390px the brand + "Open the app" + hamburger do not fit —
+   * the hamburger was clipped at the right edge. The menu sheet already
+   * offers "Open the app", so the header button hides here and the bar
+   * is just brand + hamburger. */
+  .tm-nav__end .tm-btn { display: none; }
+  .tm-nav { gap: 12px; }
   .tm-dash__grid, .tm-pay__grid { grid-template-columns: 1fr; }
   .tm-ledger > div { flex-basis: 45%; border-left: none; border-top: 1px dashed rgba(27, 24, 21, 0.35); padding-left: 0; }
   /* Nightly T-1: the "Latest Diana block" row is a nowrap flex row whose

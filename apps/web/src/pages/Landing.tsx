@@ -298,6 +298,8 @@ function SignedVsLink() {
 }
 
 export function Landing() {
+  // L5: every page gets its own title (bookmarks, history, tabs).
+  useEffect(() => { document.title = 'Tillmark — Pay only the signed invoice'; }, []);
   // Deep links (/#proof etc.) arrive before React mounts the section, so the
   // browser's first anchor jump finds nothing — scroll once mounted.
   useEffect(() => {

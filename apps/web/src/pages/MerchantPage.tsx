@@ -72,6 +72,7 @@ const InvoiceSchema = z.object({
 const RECORDED_BLOCK = 10948073;
 
 export function MerchantPage() {
+  useEffect(() => { document.title = 'Tillmark — Register shop & sign invoices'; }, []);
   const wallet = useWallet();
   const [regForm, setRegForm] = useState({ name: '', payout: '' });
   const [regErrors, setRegErrors] = useState<Record<string, string>>({});
@@ -481,6 +482,7 @@ export function MerchantPage() {
             )}
           </p>
         )}
+        <p className="tm-form__note">Prefer the CLI? The same signature is available as <span className="tm-mono">tillmark sign-registration</span> — no QoreX needed. The full command is below.</p>
         <details>
           <summary>CLI fallback — same signature, no QoreX needed</summary>
           <pre className="tm-mono tm-raw">{regCli}</pre>

@@ -52,7 +52,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <div className="tm-app__status">
             <p>Diana testnet · chain 9800</p>
             <p>{CONTRACT_DEPLOYED ? 'Checkout contract live' : 'Checkout contract: not deployed yet'}</p>
-            <p>Testnet QOR is not money.</p>
             <WalletConnect variant="compact" />
           </div>
         </aside>

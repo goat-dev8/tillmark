@@ -101,6 +101,7 @@ function parsePayId(id: string | undefined): PaySource {
 }
 
 export function PayPage() {
+  useEffect(() => { document.title = 'Tillmark — Pay an invoice'; }, []);
   const { id } = useParams<{ id: string }>();
   const { requestReview } = useReview();
   const wallet = useWallet();
