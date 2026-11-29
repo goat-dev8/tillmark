@@ -1,6 +1,7 @@
 # Tillmark — audit notes (two-stage QCAI)
 
-Status: 29 Nov 2026. **QCAI Stage 1 has NOT been run yet — see GAP below.**
+Status: 29 Nov 2026. **QCAI Stage 1 has NOT been run yet — attempt
+documented below; it needs a signed-in dashboard session (see GAP).**
 Contract: `TillmarkCheckout`, deployed on Diana at
 `0x404d346148ca754257F6c24e673afA4bd32617B9`
 (deploy tx `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`).
@@ -66,7 +67,7 @@ Tests: `forge test` — 19/19 pass (see "Tests" below).
   `0x99b1b7ba…`); swapped-payee, replay, and expired payments revert on
   chain (see `docs/DEPLOY.md`). Full probe record: `probes/PROBES.md`.
 
-## QCAI audit — GAP (Stage 1 not run)
+## QCAI audit — GAP (Stage 1 not run — attempted 29 Nov 2026, blocked on dashboard sign-in)
 
 Per the fest FAQ ("QCAI audit (Post-Quantum dApp track)"), the audit is run
 through the project page with an **EVM/Solidity setting** (e.g. "Ethereum
@@ -77,14 +78,61 @@ regression test / false-positive rationale, and the README + project page
 point at it. Stage 2 is a second run after every Stage 1 finding is
 worked through.
 
-**Why not run yet:** no QCAI invocation is accessible from this agent's
-tools — there is no CLI, API, or submission endpoint documented anywhere
-I could reach; the run happens through the fest project page (browser /
-dashboard), which a subagent cannot operate. Publishing is also frozen
-at the time of writing, so the Stage 1 run is deferred until the freeze
-lifts and the project page flow is available. When it runs: use the
-EVM/Solidity setting, keep the same setting for Stage 2, and record the
-score + findings here with the regression-test name for each fix.
+**Attempt, 29 Nov 2026 (by the gap-closure agent):** QCAI was researched
+before concluding it is blocked, not merely skipped:
+
+- Fest FAQ (`https://build.qorechain.io/faq`, section "QCAI audit
+  (Post-Quantum dApp track)", read 29 Nov 2026) confirms the setting
+  rule above, that Stage 2 is a second run after working through every
+  Stage 1 finding, that there is NO submission field for the audit (it
+  lives in the repo), and that the same setting must be used for both
+  stages so the reports can be compared. It also says the audit score is
+  NOT fed into judging automatically and that "Not scored" for quantum
+  readiness is expected on EVM settings.
+- QoreChain's own site (`https://www.qorechain.io/`, read 29 Nov 2026)
+  states both QCAI tools — the Smart Contract Generator and the Smart
+  Contract Auditor — are available at `dashboard.qorechain.io`.
+- Other entrants' pages confirm the shape of a completed run: a QCAI
+  audit link looks like
+  `https://dashboard.qorechain.io/audits/QCAIA-1795645590445-DF0CEDA6`
+  (score + findings + report PDF), with reports in the repo under
+  `docs/audit/`.
+- **What was tried and what happened:** fetching
+  `https://dashboard.qorechain.io/audits` returns only a JavaScript
+  application shell ("Loading...") — the dashboard is a signed-in web
+  app. There is NO CLI, public API, or submission endpoint for QCAI
+  anywhere in the docs, the FAQ, or the SDKs I could reach. A subagent
+  cannot operate a signed-in browser/dashboard session, so Stage 1 could
+  not be run from here.
+
+**Exactly what is needed, and from whom:** a person (the user, or any
+agent running in the user's browser with the user's dashboard session)
+signed in at `https://dashboard.qorechain.io` must:
+
+1. Open QCAI → Smart Contract Auditor.
+2. Upload the audited source: `contracts/TillmarkCheckout.sol` (Solidity
+   0.8.24, no dependencies — upload the file as-is; if the auditor wants
+   a single flattened file, flatten it first and keep that exact file).
+3. Choose the **"Ethereum (EVM/Solidity)"** setting. Do NOT choose
+   "QoreChain (CosmWasm + PQC)" — on Solidity it reports a "mismatch",
+   which is not a finding about the contract.
+4. Run it (Stage 1), save the report PDF to `docs/audit/` with its date
+   (e.g. `docs/audit/stage-1-2026-11-30.pdf`), and record the score +
+   every finding in this file with, for each finding: fixed (with the
+   regression-test name) / false positive (with the reason) / no contract
+   change needed (with the reason).
+5. After every Stage 1 finding is worked through, run Stage 2 with the
+   SAME setting, save its PDF to `docs/audit/`, and record it here the
+   same way. Zero findings is not required.
+6. Add one line to the README and to the "How it's made" field of the
+   project page pointing at `docs/audit/` + this file.
+
+**Schedule warning:** the deadline is 2 Dec 2026 23:59 UTC. A two-stage
+audit plus fixes in the remaining ~3 days is tight — prior notes record
+that another entry's five QCAI stages took weeks. Stage 1 alone is still
+worth doing (it is the track's required evidence and the single biggest
+missing item for this project); if Stage 2 cannot finish in time, say so
+in this file rather than claiming it.
 
 ## Self-review notes (not QCAI findings)
 
