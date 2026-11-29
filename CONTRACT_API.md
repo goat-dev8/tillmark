@@ -2,23 +2,25 @@
 
 Testnet only: **qorechain-diana, EVM chain id 9800**. Testnet QOR is not money.
 
-> **Source v2 vs deployed v1 (29 Nov 2026).** The source in this repo
+> **Redeployed as v2 (29 Nov 2026).** The source in this repo
 > (`contracts/TillmarkCheckout.sol`) verifies signatures over the
-> **prefixed** bytes, has `verify()` + the merchant registry, and reverts
-> with `BadMerchantSignature`. The contract actually deployed at the
-> address below is **v1**: it verifies the **raw** message, has no
-> `verify()`/registry, and reverts with the string `"invoice signature
-> does not match"`. The redeploy is pending with the user — see
-> `docs/REDEPLOY_AND_RELAYER.md` for the checklist and the migration
-> (every v1 signature must be re-signed). Until the redeploy, integrators
-> target v1 as documented in the live-evidence section below; the v2 API
-> in this file is the source of truth for the new deployment.
+> **prefixed** bytes, has `verify()` + the merchant registry, enforces
+> the orderId <-> orderIdHash binding, and reverts
+> with `BadMerchantSignature` — and that is what is deployed at the
+> address below. The superseded **v1** contract
+> (`0x404d346148ca754257F6c24e673afA4bd32617B9`) verified the **raw**
+> message, had no `verify()`/registry, and reverted with the string
+> `"invoice signature does not match"`. Every v1 signature must be
+> re-signed for v2 (see `docs/REDEPLOY_AND_RELAYER.md` for the
+> migration); the v2 API in this file is the deployed truth.
 
 ## Deployed contract
 
-- Address: `0x404d346148ca754257F6c24e673afA4bd32617B9`
-- Deploy tx: `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
-  (block 10940770, `eth_getCode` 7516 bytes)
+- Address: `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
+- Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
+  (block 10954801, `eth_getCode` 12160 bytes, byte-identical to the
+  current source build — code hash
+  `0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9fefd3d`)
 - Deployer / payer for live tests: `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48`
 - Test merchant (PoP-proven): `0x205efa6971F1FcB6403a65EdC1f6CAFB9BCb826f`
   (`qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`) — rotated 29 Nov 2026;
@@ -72,7 +74,7 @@ error BadMerchantSignature();
 Canonical JSON, **fixed key order**, UTF-8, no whitespace:
 
 ```json
-{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x404d346148ca754257f6c24e673afa4bd32617b9","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"coffee-001","orderIdHash":"0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec","expiryBlock":10941817,"nonce":"1"}
+{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"coffee-001","orderIdHash":"0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec","expiryBlock":10941817,"nonce":"1"}
 ```
 
 - `contract` / `merchant` / `payee`: lowercase `0x` hex (40 chars).
@@ -143,12 +145,13 @@ vice versa.
    The test merchant key lives ONLY in `~/workspace/user/files/env.txt` as
    `TILLMARK_MERCHANT_MNEMONIC` (testnet only, never in a repo file).
 4. Gas: call `eth_estimateGas` first, then send with **estimate + 10%
-   headroom (≈650,000 gas on v1)**. Measured v1: estimate 590,512–590,800,
-   receipt gasUsed 585,511–585,799. **Do NOT use a 500k limit** — the call
+   headroom (≈672,000 gas on v2)**. Measured v2 (29 Nov 2026, live):
+   estimate 611,067, receipt gasUsed 606,066. Measured v1 (superseded):
+   estimate 590,512–590,800, receipt gasUsed 585,511–585,799.
+   **Do NOT use a 500k limit** — the call
    runs out of gas before reaching the revert reason (observed live).
    Diana receipt `gasUsed` is floored at 50% of the gas limit, so keep
-   the limit tight. **Re-measure on v2 after the redeploy** — the number
-   above is v1-measured.
+   the limit tight.
 5. Confirm `paid(invoiceHash)` is true and read the `Paid` event for the
    receipt. A second call with the same invoice reverts
    (`invoice already paid`).
@@ -165,8 +168,8 @@ vice versa.
 3. **Live signature check (v2):** `verify(invoice, signature)` via
    `eth_call` — the green line "signature verified on chain". A
    `valid=false` result blocks the pay locally (no gas), except in the
-   tamper lab, which broadcasts on purpose. On the v1 deployed contract
-   `verify()` does not exist, so the check reports unavailable.
+   tamper lab, which broadcasts on purpose. The deployed v2 contract
+   has `verify()`; the superseded v1 contract did not.
 4. **Payer window (important, corrected finding):** on current Diana
    EVERY EVM sender needs a registered PQ key **and** an open EVM window
    covering the checkout contract — an account with no PQ key cannot send
@@ -177,7 +180,7 @@ vice versa.
    `allowed_targets`. Window limits: max 16 targets, max 17,280 blocks.
    Without a window the send fails at broadcast with
    `no open EVM authorisation window` and no tx hash is produced.
-5. Send `pay()` as above (value = amount, gas ≈650k on v1). On revert, surface
+5. Send `pay()` as above (value = amount, gas ≈672k on v2). On revert, surface
    the revert reason — a swapped payee/amount reverts with
    `BadMerchantSignature` (v2) / `invoice signature does not match` (v1).
 6. Read receipts from the `Paid` event via `eth_getLogs` (EVM-only; the

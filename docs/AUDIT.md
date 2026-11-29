@@ -3,21 +3,26 @@
 Status: 29 Nov 2026. **QCAI Stage 1 has NOT been run yet — attempt
 documented below; it needs a signed-in dashboard session (see GAP).**
 Contract: `TillmarkCheckout`, deployed on Diana at
-`0x404d346148ca754257F6c24e673afA4bd32617B9`
-(deploy tx `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`).
+`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
+(deploy tx `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`).
 Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
 
-> **v2 source note (29 Nov 2026, Part B).** The source has changed since
-> the v1 deployment: `pay()` now verifies the **prefixed** signed bytes
-> (QoreX `signArbitrary` format) and reverts with the custom error
-> `BadMerchantSignature()` on mismatch; new are `verify()` (live eth_call
-> signature check), `registerMerchant()` + the `merchants` registry, and
-> `verifyMerchantRegistration()`. The 19/19 forge figure below is the **v1**
-> count; the v2 suite adds the prefixed-signature migration guard, the
-> `verify()` views, and the registry tests in
-> `test/TillmarkCheckout.t.sol` (run `forge test` for the current count —
-> it was not re-run here; see `docs/REDEPLOY_AND_RELAYER.md`). A QCAI run
-> after the redeploy audits the v2 source, not v1.
+> **v2 source note — REDEPLOYED 29 Nov 2026.** The v2 source is now the
+> deployed contract: `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
+> (deploy tx
+> `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`,
+> block 10954801; `eth_getCode` 12,160 bytes, byte-identical to the
+> source build, code hash
+> `0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9fefd3d`).
+> `pay()` verifies the **prefixed** signed bytes (QoreX `signArbitrary`
+> format) and reverts with the custom error `BadMerchantSignature()` on
+> mismatch; new are `verify()` (live eth_call signature check),
+> `registerMerchant()` + the `merchants` registry, and
+> `verifyMerchantRegistration()`; `_parseInvoice` binds `orderId` to
+> `orderIdHash` before any signature check. Forge suite for this source:
+> **44/44 pass** (v1 was 19/19). Live v2 evidence (genuine pay +
+> swapped-payee / replay / expired / SHA-256-binding reverts, all with
+> tx hashes): `docs/DEPLOY.md`. A QCAI run now audits the v2 source.
 
 ## Where the PQC checks live
 
@@ -25,7 +30,7 @@ Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
 |---|---|---|---|
 | `pqcKeyStatus(merchant)` at `0x…0a02` | `pay()`, after the cheap checks (sig length, parse, chain/contract, expiry, paid, value) | The merchant's key must be **registered, ML-DSA-87 (`algorithmId == 1`), 2592 bytes, and possession-proven**. A legacy (PoP-less) key or an unregistered merchant cannot receive a payment through this contract. | `test_unregisteredMerchantReverts`, `test_legacyPoplessMerchantReverts`, `test_wrongAlgorithmReverts`, `test_shortPubkeyReverts` |
 | `pqcVerify(pubkey, signature, message)` at `0x…0a01`, args `(pk, sig, msg)` | `pay()`, after the key-status checks | The invoice bytes (merchant, payee, amount, denom, order id hash, expiry, nonce, contract, chain) are exactly what the merchant's ML-DSA-87 key signed. Any swap of payee, amount, or order id changes the rebuilt message and fails verification. | `test_paySucceeds`, `test_swappedPayeeReverts`, `test_swappedAmountReverts`, `test_swappedOrderIdReverts`, `test_wrongKeyReverts`, `test_mockRejectsNonRegisteredTriple` |
-| Length check on precompile return data before `abi.decode` | both calls above (`ret.length >= 128` for key status, `>= 32` for verify) | An inactive (or non-QoreChain) precompile returns success with empty data; decoding that would revert confusingly or, in a hand-rolled call, be misread. Fail closed with "precompile not active". | Unit tests etch a mock at both addresses; the empty-return case is a code-read check (no live test — the precompiles are active on Diana; see probes). |
+| Length check on precompile return data before `abi.decode` | both calls above (`ret.length >= 160` for key status, `>= 32` for verify) | An inactive (or non-QoreChain) precompile returns success with empty data; decoding that would revert confusingly or, in a hand-rolled call, be misread. Fail closed with "precompile not active". | Unit tests etch a mock at both addresses; the empty-return case is a code-read check (no live test — the precompiles are active on Diana; see probes). |
 
 ## Other checks in `pay()` (in order)
 
@@ -147,9 +152,11 @@ in this file rather than claiming it.
 
 ## Self-review notes (not QCAI findings)
 
-- Pay gas is ~590k (`eth_estimateGas` 590,512–590,800; receipt gasUsed
-  585,511–585,799), not the ~250k guessed in the plan. Callers must use
-  estimate + headroom (≈650k); a 500k limit runs out of gas before the
+- Pay gas is ~611k on v2 (`eth_estimateGas` 611,067; receipt gasUsed
+  606,066), not the ~250k guessed in the plan. Callers must use
+  estimate + headroom (≈672k); a 500k limit runs out of gas before the
   revert reason (observed live on the first swapped-payee attempt).
+  (v1 measured ~590k: estimate 590,512–590,800, receipt gasUsed
+  585,511–585,799.)
 - Diana receipt `gasUsed` is floored at 50% of the gas limit; the numbers
   above use tight limits so the floor does not bind on the genuine pays.

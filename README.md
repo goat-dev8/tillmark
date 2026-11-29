@@ -18,8 +18,8 @@ after `npm run build`). Deploy: `vercel.json` included; see
 
 ## Deployment (Diana testnet)
 
-- `TillmarkCheckout`: `0x404d346148ca754257F6c24e673afA4bd32617B9`
-- Deploy tx: `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
+- `TillmarkCheckout`: `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
+- Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
 - Live pays + attack reverts: `docs/DEPLOY.md`
 - Contract API for integrators: `CONTRACT_API.md`
 - Audit notes (QCAI Stage 1 not run yet — see GAP): `docs/AUDIT.md`

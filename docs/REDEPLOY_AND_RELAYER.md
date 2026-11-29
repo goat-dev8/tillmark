@@ -1,5 +1,17 @@
 # Tillmark — redeploy + relayer decisions (Part B, 29 Nov 2026)
 
+> **REDEPLOYED 29 Nov 2026.** The v2 source is now live at
+> `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e` (deploy tx
+> `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`,
+> block 10954801; `eth_getCode` byte-identical to the source build).
+> Live v2 probes (genuine pay 0xc66d90a0… status 1 block 10954820,
+> swapped-payee `BadMerchantSignature` 0x88d1cc81…, replay
+> 0x6efb4003…, expired 0xcd88f8b5…, SHA-256 binding
+> 0x9e306615…): `docs/DEPLOY.md`. The checklist in §3 below is done
+> except the relayer funding (§4, item 2 in §6) and Probe A (§5/§6
+> item 3), which still need the user. The v1 record is kept in
+> `docs/DEPLOY.md` under "Previous deployment — v1".
+
 Status: **source is v2, the deployed contract is v1. No redeploy has been
 done by this work** — redeploying changes the contract address, the
 fixtures, and the live site, and that decision is pending with the user

@@ -8,8 +8,8 @@ missing, what to do, and what evidence to collect.
 ## Status of what is already done (29 Nov 2026)
 
 - [x] `TillmarkCheckout` deployed on Diana:
-  `0x404d346148ca754257F6c24e673afA4bd32617B9`, deploy tx
-  `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
+  `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`, deploy tx
+  `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
   (`docs/DEPLOY.md` — genuine pays + swapped-payee / replay / expired
   reverts, all with tx hashes).
 - [x] Tests: Foundry 19/19 pass, with real ML-DSA-87 fixtures.
@@ -119,7 +119,7 @@ real stall run — do not fake the payment.
   `TillmarkCheckout` deployer / payer
   `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48`, merchant
   `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`, contract
-  `0x404d346148ca754257F6c24e673afA4bd32617B9` (and the `qor1...`
+  `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e` (and the `qor1...`
   forms of the deployer/merchant). A tx from an address that is not
   listed does not count.
 - "How it's made" field: link `docs/DEPLOY.md` (live pays + attack
