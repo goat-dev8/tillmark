@@ -8,7 +8,10 @@ import { isDegeneratePqPublicKey } from "@qorechain/qoresign";
 import { toHex } from "viem";
 import {
   buildInvoiceMessage,
+  hexToBytes,
   invoiceMessageBytes,
+  invoiceSignedMessageBytes,
+  merchantRegistrationSignedBytes,
   orderIdHash,
   ML_DSA_87_SECRET_KEY_LENGTH,
 } from "@tillmark/shared";
@@ -68,7 +71,7 @@ describe("key files", () => {
 });
 
 describe("sign / verify round-trip with a real ML-DSA-87 keypair", () => {
-  it("signs the canonical message bytes and verifies with the public key", () => {
+  it("signs the prefixed canonical message bytes and verifies with the public key", () => {
     const { publicKey, secretKey } = mldsa87.keygen();
     expect(secretKey.length).toBe(ML_DSA_87_SECRET_KEY_LENGTH);
     const body = {
@@ -83,13 +86,17 @@ describe("sign / verify round-trip with a real ML-DSA-87 keypair", () => {
       nonce: "1",
     };
     const message = buildInvoiceMessage(body);
-    const sig = mldsa87.sign(secretKey, invoiceMessageBytes(body));
+    // The key signs PREFIX + canonical message (what QoreX signArbitrary
+    // produces and the contract verifies); a raw-message signature must
+    // NOT verify against the signed bytes.
+    const sig = mldsa87.sign(secretKey, invoiceSignedMessageBytes(body));
     expect(sig.length).toBe(4627);
-    expect(mldsa87.verify(publicKey, invoiceMessageBytes(body), sig)).toBe(true);
+    expect(mldsa87.verify(publicKey, invoiceSignedMessageBytes(body), sig)).toBe(true);
+    expect(mldsa87.verify(publicKey, invoiceMessageBytes(body), sig)).toBe(false);
     // a swapped payee breaks the signature — the exact attack the contract refuses
     const tampered = buildInvoiceMessage({ ...body, payee: "0x4444444444444444444444444444444444444444" });
     expect(tampered).not.toBe(message);
-    expect(mldsa87.verify(publicKey, new TextEncoder().encode(tampered), sig)).toBe(false);
+    expect(mldsa87.verify(publicKey, new TextEncoder().encode(`qorechain-msg-v1|qorechain-diana|${tampered}`), sig)).toBe(false);
   });
 });
 
@@ -126,6 +133,7 @@ describe("CLI end to end (spawned)", () => {
     expect(signed.signature).toMatch(/^0x[0-9a-f]{9254}$/);
     expect(signed.digest).toMatch(/^0x[0-9a-f]{64}$/);
     expect(signed.message).toContain("tillmark-invoice-v1|qorechain-diana|9800|");
+    expect(signed.signedMessage).toBe(`qorechain-msg-v1|qorechain-diana|${signed.message}`);
     expect(signed.qr).not.toContain(signed.signature.slice(2, 100));
     expect(JSON.stringify(signed)).not.toContain(secretHex.slice(2 + 200, 2 + 264));
 
@@ -134,6 +142,60 @@ describe("CLI end to end (spawned)", () => {
     const verified = JSON.parse(runCli(["verify-invoice", "--invoice", invoicePath, "--pubkey", keygenOut.publicKey]));
     expect(verified.valid).toBe(true);
     expect(verified.digest).toBe(signed.digest);
+  }, 120_000);
+
+  it("sign-registration signs PREFIX + tillmark:merchant data (Pattern A)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tillmark-cli-"));
+    const keyPath = join(dir, "merchant.key.json");
+    const keygenOut = JSON.parse(runCli(["keygen", "--out", keyPath]));
+    const reg = JSON.parse(
+      runCli([
+        "sign-registration",
+        "--merchant-key", keyPath,
+        "--merchant", MERCHANT,
+        "--name", "My Shop",
+        "--payout", PAYEE,
+        "--no-registration-check",
+      ]),
+    );
+    expect(reg.merchant).toBe(MERCHANT);
+    expect(reg.name).toBe("My Shop");
+    expect(reg.payout).toBe(PAYEE);
+    expect(reg.data).toBe(`tillmark:merchant|My Shop|${PAYEE}`);
+    expect(reg.signedMessage).toBe(`qorechain-msg-v1|qorechain-diana|${reg.data}`);
+    expect(reg.signature).toMatch(/^0x[0-9a-f]{9254}$/);
+    // The signature verifies against the key file public key over the
+    // prefixed bytes — and NOT over the raw data.
+    expect(
+      mldsa87.verify(
+        hexToBytes(keygenOut.publicKey as `0x${string}`),
+        merchantRegistrationSignedBytes("My Shop", PAYEE),
+        hexToBytes(reg.signature as `0x${string}`),
+      ),
+    ).toBe(true);
+    expect(
+      mldsa87.verify(
+        hexToBytes(keygenOut.publicKey as `0x${string}`),
+        new TextEncoder().encode(reg.data as string),
+        hexToBytes(reg.signature as `0x${string}`),
+      ),
+    ).toBe(false);
+  }, 120_000);
+
+  it("sign-registration refuses a pipe in the shop name", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tillmark-cli-"));
+    const keyPath = join(dir, "merchant.key.json");
+    runCli(["keygen", "--out", keyPath]);
+    expect(() =>
+      runCli([
+        "sign-registration",
+        "--merchant-key", keyPath,
+        "--merchant", MERCHANT,
+        "--name", "A|B",
+        "--payout", PAYEE,
+        "--no-registration-check",
+      ]),
+    ).toThrow(/\| or control/);
   }, 120_000);
 
   it("refuses to re-sign the same (merchant, nonce) twice", () => {

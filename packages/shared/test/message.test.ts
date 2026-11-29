@@ -7,9 +7,14 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  assertValidMerchantName,
   buildInvoiceMessage,
+  buildMerchantRegistrationData,
   invoiceDigest,
   invoiceMessageBytes,
+  invoiceSignedMessage,
+  invoiceSignedMessageBytes,
+  merchantRegistrationSignedBytes,
   orderIdHash,
 } from "../src/message.js";
 
@@ -65,5 +70,68 @@ describe("buildInvoiceMessage", () => {
 describe("invoiceDigest", () => {
   it("is the fixed keccak256 of the canonical message", () => {
     expect(invoiceDigest(FIXTURE)).toBe(EXPECTED_DIGEST);
+  });
+
+  it("is unchanged by the signArbitrary prefix — the digest hashes the canonical message, not the signed bytes", () => {
+    expect(invoiceDigest(FIXTURE)).toBe(EXPECTED_DIGEST);
+    expect(new TextDecoder().decode(invoiceSignedMessageBytes(FIXTURE))).not.toBe(EXPECTED_MESSAGE);
+  });
+});
+
+describe("invoiceSignedMessage — the bytes the key actually signs", () => {
+  it("is the signArbitrary prefix + the canonical message, byte-exact", () => {
+    expect(invoiceSignedMessage(FIXTURE)).toBe(
+      `qorechain-msg-v1|qorechain-diana|${EXPECTED_MESSAGE}`,
+    );
+    expect(new TextDecoder().decode(invoiceSignedMessageBytes(FIXTURE))).toBe(
+      `qorechain-msg-v1|qorechain-diana|${EXPECTED_MESSAGE}`,
+    );
+  });
+});
+
+describe("merchant registration data", () => {
+  it("builds tillmark:merchant|<name>|<payout> and signs the prefixed bytes", () => {
+    expect(
+      buildMerchantRegistrationData(
+        "My Shop",
+        "0x1111111111111111111111111111111111111111",
+      ),
+    ).toBe("tillmark:merchant|My Shop|0x1111111111111111111111111111111111111111");
+    expect(
+      new TextDecoder().decode(
+        merchantRegistrationSignedBytes(
+          "My Shop",
+          "0x1111111111111111111111111111111111111111",
+        ),
+      ),
+    ).toBe(
+      "qorechain-msg-v1|qorechain-diana|tillmark:merchant|My Shop|0x1111111111111111111111111111111111111111",
+    );
+  });
+
+  it("lowercases the payout address", () => {
+    expect(
+      buildMerchantRegistrationData(
+        "My Shop",
+        "0x1111111111111111111111111111111111111111".toUpperCase().replace("0X", "0x"),
+      ),
+    ).toBe("tillmark:merchant|My Shop|0x1111111111111111111111111111111111111111");
+  });
+
+  it("rejects an empty name, a 65-byte name, a pipe, and a control character", () => {
+    expect(() => assertValidMerchantName("")).toThrow(/1-64 bytes/);
+    expect(() => assertValidMerchantName("x".repeat(65))).toThrow(/1-64 bytes/);
+    expect(() => assertValidMerchantName("A|B")).toThrow(/\| or control/);
+    expect(() => assertValidMerchantName("A\nB")).toThrow(/\| or control/);
+    expect(() => buildMerchantRegistrationData("A|B", "0x1111111111111111111111111111111111111111")).toThrow(
+      /\| or control/,
+    );
+    expect(() =>
+      buildMerchantRegistrationData("My Shop", "0X1111111111111111111111111111111111111111"),
+    ).toThrow(/lowercase 0x hex address/);
+  });
+
+  it("accepts a 64-byte name", () => {
+    expect(() => assertValidMerchantName("x".repeat(64))).not.toThrow();
   });
 });

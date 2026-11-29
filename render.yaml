@@ -20,5 +20,16 @@ services:
       # 0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9).
       # With it set, /api/invoices/<id>/status can answer from paid() via
       # eth_call even while the indexer service is not deployed yet.
+      # After the v2 redeploy (docs/REDEPLOY_AND_RELAYER.md) this must be
+      # the NEW contract address — the v1 address keeps working for v1
+      # (raw-signature) invoices only.
       - key: CHECKOUT_ADDRESS
         value: "0x404d346148ca754257f6c24e673afa4bd32617b9"
+      # RELAYER_PRIVATE_KEY: the funded relayer account for
+      # POST /api/merchant/register (Pattern A: the relayer broadcasts
+      # registerMerchant and pays the gas; it can censor but never forge).
+      # Set ONLY in the Render dashboard — sync: false means the dashboard
+      # value is never overwritten by this file, and no key ever lives in
+      # the repo. Without it the relayer endpoint answers 503.
+      - key: RELAYER_PRIVATE_KEY
+        sync: false

@@ -21,8 +21,10 @@ PORT=3000 PUBLIC_URL=http://localhost:3000 npm start --workspace=@tillmark/serve
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/health` | `{ ok, invoices, chainId, checkoutAddress, indexerUrl, … }` |
-| `POST` | `/invoices` | `{ body, signature }` → `{ id, url, digest }`. Validates the body with zod (lowercase addresses, 4627-byte signature) and refuses a same-id/different-signature conflict (409). |
-| `GET` | `/i/<id>` | The stored envelope: `{ id, body, signature, message, digest, createdAt }`. |
+| `POST` | `/invoices` | `{ body, signature }` → `{ id, url, digest }`. Validates the body with zod (lowercase addresses, 4627-byte signature) and refuses a same-id/different-signature conflict (409). The signature is verified over the PREFIXED signed bytes (`qorechain-msg-v1\|qorechain-diana\|` + canonical message) before storage — a raw-message (v1) signature is refused with 422. |
+| `GET` | `/i/<id>` | The stored envelope: `{ id, body, signature, message, signedMessage, digest, createdAt }`. |
+| `POST` | `/api/merchant/register` | Merchant-registry relayer (Pattern A): `{ merchant, name, payout, signature }` → `{ txHash, blockNumber, status }`. Verifies the registration signature against the merchant's on-chain PQ key, then broadcasts `registerMerchant` from the funded relayer account. 503 when the relayer is not configured (`RELAYER_PRIVATE_KEY` / `CHECKOUT_ADDRESS` missing), 422 when the signature does not verify. The relayer can censor but never forge. |
+| `GET` | `/api/merchant/<address>` | `{ registered, name?, payout?, registeredAt? }` read from `merchants(address)` on chain. 503 when `CHECKOUT_ADDRESS` is not set. |
 | `GET` | `/api/invoices/<id>/status` | `{ id, paid, txHash, blockNumber, source }`. `source` is `indexer`, `contract paid()`, or `unknown` (both unreachable — never claims paid without a chain read). |
 | `*` | `/rest/*` | Proxies to `https://api-testnet.qore.host`. The Cosmos REST endpoint has no CORS in browsers; the EVM RPC is CORS-ok, so only REST needs this proxy. |
 
@@ -33,6 +35,7 @@ PORT=3000 PUBLIC_URL=http://localhost:3000 npm start --workspace=@tillmark/serve
 - `INDEXER_URL` (default `http://localhost:4100`)
 - `CHECKOUT_ADDRESS` (optional `0x…` — enables the `paid(bytes32)` eth_call fallback for `/status`)
 - `EVM_RPC_URL` (default `https://evm-testnet.qore.host`)
+- `RELAYER_PRIVATE_KEY` (optional `0x…` — the funded relayer account for `POST /api/merchant/register`. **Set it in the Render dashboard only, never in the repo, never in a file, never in a log.** Without it (or without `CHECKOUT_ADDRESS`) the relayer endpoint answers 503. The relayer key pays gas for registrations; it holds no merchant secret and cannot forge a registration — only the merchant's PQ key makes a valid signature.)
 
 ## Deploy
 
@@ -59,7 +62,9 @@ is the recommended target because the server runs unchanged there.
 ## Tests
 
 ```sh
-npm test   # 5 tests: health, create/fetch round-trip with a real ML-DSA-87
-           # signature, validation rejections, honest not-paid status when the
-           # indexer is down, live /rest/* proxy check
+npm test   # health, create/fetch round-trip with a real ML-DSA-87 signature
+           # over the PREFIXED bytes (a raw-message signature is refused
+           # with 422), validation rejections, honest not-paid status when
+           # the indexer is down, live /rest/* proxy check, merchant
+           # relayer gating (503 unconfigured, 422 unverifiable)
 ```

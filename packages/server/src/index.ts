@@ -7,9 +7,18 @@
  * can see its signature; only the merchant's secret can make a new one.
  *
  *   POST /invoices                  { body, signature, publicKey? } -> { id, url, digest }
- *   GET  /i/<id>                    { id, body, signature, message, digest, createdAt }
+ *   GET  /i/<id>                    { id, body, signature, message, signedMessage, digest, createdAt }
  *   GET  /health                    { ok, invoices, chain, … }
  *   GET  /api/invoices/<id>/status { id, paid, source, txHash?, blockNumber?, … }
+ *   POST /api/merchant/register     { merchant, name, payout, signature } -> { txHash, blockNumber, status }
+ *                                   Relayer (Pattern A): verifies the merchant-registration
+ *                                   signature against the merchant's on-chain PQ key, then
+ *                                   broadcasts TillmarkCheckout.registerMerchant from the
+ *                                   funded relayer account. Requires RELAYER_PRIVATE_KEY
+ *                                   (Render env only, never in the repo) and CHECKOUT_ADDRESS.
+ *                                   The relayer can censor but never forge: only the
+ *                                   merchant's key makes a valid signature.
+ *   GET  /api/merchant/<address>    { registered, name?, payout?, registeredAt? } (chain read)
  *   GET  /rest/*                    proxy to the Cosmos REST endpoint
  *                                   (api-testnet has no CORS in browsers;
  *                                   evm-testnet is CORS-ok, so only REST
@@ -25,23 +34,41 @@
  * - POST /invoices verifies the ML-DSA-87 signature BEFORE storing:
  *   the merchant's on-chain pqcKeyStatus public key is authoritative when
  *   the merchant is registered; otherwise a caller-supplied publicKey
- *   (2592 bytes) is verified against. A signature that does not verify
- *   is rejected (422) and nothing is stored, so a forged signature can
- *   never squat an invoice id ahead of the real merchant. A later
- *   chain-verified submission replaces a provided-key-only entry whose
- *   signature does not verify against the on-chain key.
+ *   (2592 bytes) is verified against. The signature is verified over the
+ *   PREFIXED signed bytes ("qorechain-msg-v1|qorechain-diana|" + canonical
+ *   message) — the same bytes the contract checks. A signature over the
+ *   raw message is rejected (422) and nothing is stored, so a forged
+ *   signature can never squat an invoice id ahead of the real merchant. A
+ *   later chain-verified submission replaces a provided-key-only entry
+ *   whose signature does not verify against the on-chain key.
+ * - POST /api/merchant/register verifies the registration signature
+ *   against the on-chain key BEFORE broadcasting, and refuses (422) when
+ *   the merchant is not registered on chain. Without RELAYER_PRIVATE_KEY
+ *   the endpoint answers 503 (relayer not configured) — it never holds a
+ *   key in code, config files, or logs.
  *
  * Env: PORT (default 3000), PUBLIC_URL (default http://localhost:PORT),
  *   TILLMARK_DATA_DIR (default ./data), INDEXER_URL (default http://localhost:4100),
  *   CHECKOUT_ADDRESS (0x…, optional — enables the paid() eth_call fallback),
  *   EVM_RPC_URL (default https://evm-testnet.qore.host),
- *   RATE_LIMIT_PER_MINUTE (default 60).
+ *   RATE_LIMIT_PER_MINUTE (default 60),
+ *   RELAYER_PRIVATE_KEY (0x…, Render env only — the relayer account that
+ *   pays gas for registerMerchant; never commit it, never log it).
  *
  * Testnet only (qorechain-diana, EVM chain id 9800). Testnet QOR is not money.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { decodeFunctionResult, encodeFunctionData, hexToBytes, toHex } from "viem";
+import {
+  createWalletClient,
+  decodeFunctionResult,
+  defineChain,
+  encodeFunctionData,
+  hexToBytes,
+  http,
+  toHex,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { mldsa87 } from "@qorechain/pqc";
 import {
   buildInvoiceMessage,
@@ -50,7 +77,10 @@ import {
   EVM_RPC_URL,
   invoiceBodySchema,
   invoiceDigest,
-  invoiceMessageBytes,
+  invoiceSignedMessage,
+  invoiceSignedMessageBytes,
+  merchantRegistrationSchema,
+  merchantRegistrationSignedBytes,
   PQC_KEY_STATUS_ADDRESS,
   publicKeySchema,
   REST_URL,
@@ -64,6 +94,17 @@ const DATA_DIR = process.env.TILLMARK_DATA_DIR ?? join(process.cwd(), "data");
 const INDEXER_URL = (process.env.INDEXER_URL ?? "http://localhost:4100").replace(/\/$/, "");
 const CHECKOUT_ADDRESS = (process.env.CHECKOUT_ADDRESS ?? "").toLowerCase();
 const RPC_URL = process.env.EVM_RPC_URL ?? EVM_RPC_URL;
+/** Relayer key: server env only (Render dashboard). Never in the repo,
+ *  never logged, never returned. Absent = the relayer endpoint is off. */
+const RELAYER_PRIVATE_KEY = (process.env.RELAYER_PRIVATE_KEY ?? "").trim();
+
+/** Diana chain definition for the relayer's viem wallet client. */
+const DIANA_CHAIN = defineChain({
+  id: CHAIN_ID,
+  name: "QoreChain Diana Testnet",
+  nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 },
+  rpcUrls: { default: { http: [RPC_URL] } },
+});
 
 /** POST /invoices body cap: signature (9,256 hex chars) + body + optional
  *  public key (5,186 hex chars) is ~16 KiB; 64 KiB leaves ample headroom. */
@@ -300,7 +341,10 @@ async function verifyInvoiceSignature(args: {
   signature: string;
   publicKey?: string;
 }): Promise<InvoiceVerification> {
-  const messageBytes = invoiceMessageBytes(args.body);
+  // The signed bytes are PREFIX + canonical message (what QoreX
+  // signArbitrary produces and the contract verifies). A signature over
+  // the raw message fails here, exactly as on chain.
+  const messageBytes = invoiceSignedMessageBytes(args.body);
   const chainKey = await readMerchantKeyOnChain(args.body.merchant);
   if (chainKey) {
     if (args.publicKey && args.publicKey.toLowerCase() !== chainKey.publicKey) {
@@ -352,10 +396,162 @@ const server = createServer(async (req, res) => {
         chainId: CHAIN_ID,
         invoices: store.count(),
         checkoutAddress: CHECKOUT_ADDRESS || null,
+        // Boolean only: the key itself is never exposed, logged, or returned.
+        relayerConfigured: RELAYER_PRIVATE_KEY.length > 0 && CHECKOUT_ADDRESS.length > 0,
         indexerUrl: INDEXER_URL,
         startedAt,
         testnetNote: "Testnet only. Testnet QOR is not money.",
       });
+      return;
+    }
+
+    /* -------------------------------------------------------------- */
+    /* Merchant registry relayer (Pattern A).                         */
+    /*                                                                */
+    /* POST /api/merchant/register { merchant, name, payout, signature } */
+    /* 1. Validate the shape (name 1-64 bytes, no "|", payout address). */
+    /* 2. Verify the signature against the merchant's ON-CHAIN PQ key */
+    /*    over the PREFIXED registration bytes. A merchant whose key is  */
+    /*    not registered on chain is refused (422) — the relayer never  */
+    /*    broadcasts a signature it cannot verify.                      */
+    /* 3. Broadcast TillmarkCheckout.registerMerchant from the funded   */
+    /*    relayer account (RELAYER_PRIVATE_KEY, server env only) and    */
+    /*    wait for the receipt. The relayer pays the gas; the merchant   */
+    /*    pays nothing. The relayer can censor a registration but can   */
+    /*    never forge one: only the merchant's key makes a valid sig.   */
+    /* Without RELAYER_PRIVATE_KEY (or CHECKOUT_ADDRESS) the endpoint   */
+    /* answers 503 — it is off, not broken.                            */
+    /* -------------------------------------------------------------- */
+    if (req.method === "POST" && path === "/api/merchant/register") {
+      if (!RELAYER_PRIVATE_KEY || !CHECKOUT_ADDRESS) {
+        sendJson(res, 503, {
+          error:
+            "merchant relayer is not configured on this server (RELAYER_PRIVATE_KEY / CHECKOUT_ADDRESS missing) — registration cannot be relayed yet",
+        });
+        return;
+      }
+      const raw = (await readJsonBody(req)) as unknown;
+      const registration = merchantRegistrationSchema.parse(raw);
+      const chainKey = await readMerchantKeyOnChain(registration.merchant);
+      if (!chainKey) {
+        throw Object.assign(
+          new Error(
+            "merchant key is not registered on chain (or the key-status read failed) — cannot verify the registration signature",
+          ),
+          { statusCode: 422 },
+        );
+      }
+      if (
+        !verifySignature(
+          chainKey.publicKey,
+          merchantRegistrationSignedBytes(registration.name, registration.payout),
+          registration.signature,
+        )
+      ) {
+        throw Object.assign(
+          new Error("merchant-registration signature does not verify against the merchant's registered on-chain key"),
+          { statusCode: 422 },
+        );
+      }
+      let relayer;
+      try {
+        relayer = createWalletClient({
+          account: privateKeyToAccount(RELAYER_PRIVATE_KEY as `0x${string}`),
+          chain: DIANA_CHAIN,
+          transport: http(RPC_URL),
+        });
+      } catch {
+        sendJson(res, 503, { error: "merchant relayer is misconfigured (bad RELAYER_PRIVATE_KEY)" });
+        return;
+      }
+      let txHash: string;
+      try {
+        txHash = await relayer.writeContract({
+          address: CHECKOUT_ADDRESS as `0x${string}`,
+          abi: CHECKOUT_ABI,
+          functionName: "registerMerchant",
+          args: [
+            registration.merchant as `0x${string}`,
+            registration.name,
+            registration.payout as `0x${string}`,
+            registration.signature as `0x${string}`,
+          ],
+        });
+      } catch (e) {
+        sendJson(res, 502, {
+          error: `relayer broadcast failed: ${e instanceof Error ? e.message : String(e)}`,
+        });
+        return;
+      }
+      try {
+        const receipt = await relayer.waitForTransactionReceipt({
+          hash: txHash as `0x${string}`,
+          timeout: 120_000,
+        });
+        sendJson(res, receipt.status === "success" ? 200 : 502, {
+          txHash,
+          blockNumber: Number(receipt.blockNumber),
+          status: receipt.status,
+          merchant: registration.merchant,
+          name: registration.name,
+          payout: registration.payout,
+        });
+      } catch {
+        // Broadcast landed (we have a hash) but the receipt did not arrive
+        // in time: report the hash honestly as pending, never as failed.
+        sendJson(res, 202, {
+          txHash,
+          blockNumber: null,
+          status: "pending",
+          merchant: registration.merchant,
+          name: registration.name,
+          payout: registration.payout,
+          note: "broadcast succeeded; receipt not yet seen — check the explorer before retrying",
+        });
+      }
+      return;
+    }
+
+    const merchantMatch = /^\/api\/merchant\/(0x[0-9a-f]{40})$/.exec(path);
+    if (req.method === "GET" && merchantMatch) {
+      if (!CHECKOUT_ADDRESS) {
+        sendJson(res, 503, {
+          error: "merchant registry not configured: CHECKOUT_ADDRESS is not set on this server",
+        });
+        return;
+      }
+      const merchant = merchantMatch[1];
+      try {
+        const data = encodeFunctionData({
+          abi: CHECKOUT_ABI,
+          functionName: "merchants",
+          args: [merchant as `0x${string}`],
+        });
+        const result = (await rpcCall("eth_call", [{ to: CHECKOUT_ADDRESS, data }, "latest"])) as string;
+        if (!result || result === "0x") {
+          sendJson(res, 200, { merchant, registered: false, source: "contract merchants()" });
+          return;
+        }
+        const [name, payout, registeredAt] = decodeFunctionResult({
+          abi: CHECKOUT_ABI,
+          functionName: "merchants",
+          data: result as `0x${string}`,
+        }) as [string, string, bigint];
+        if (!name && payout === "0x0000000000000000000000000000000000000000") {
+          sendJson(res, 200, { merchant, registered: false, source: "contract merchants()" });
+          return;
+        }
+        sendJson(res, 200, {
+          merchant,
+          registered: true,
+          name,
+          payout: payout.toLowerCase(),
+          registeredAt: Number(registeredAt),
+          source: "contract merchants()",
+        });
+      } catch {
+        sendJson(res, 502, { error: "merchant registry read failed (chain unreachable)" });
+      }
       return;
     }
 
@@ -371,6 +567,7 @@ const server = createServer(async (req, res) => {
         raw.publicKey === undefined ? undefined : publicKeySchema.parse(raw.publicKey);
       const verification = await verifyInvoiceSignature({ body, signature, publicKey });
       const message = buildInvoiceMessage(body);
+      const signedMessage = invoiceSignedMessage(body);
       const digest = invoiceDigest(body);
       const id = digest.slice(2, 18);
       const envelope = {
@@ -378,6 +575,7 @@ const server = createServer(async (req, res) => {
         body,
         signature,
         message,
+        signedMessage,
         digest,
         createdAt: new Date().toISOString(),
       };
@@ -390,7 +588,7 @@ const server = createServer(async (req, res) => {
         if (verification.keySource === "chain" && verification.chainPublicKey) {
           const existingVerifiesOnChain = verifySignature(
             verification.chainPublicKey,
-            invoiceMessageBytes(existing.body),
+            invoiceSignedMessageBytes(existing.body),
             existing.signature,
           );
           if (!existingVerifiesOnChain) {
@@ -400,6 +598,7 @@ const server = createServer(async (req, res) => {
               url: `${PUBLIC_URL}/i/${id}`,
               digest,
               message,
+              signedMessage,
               keySource: verification.keySource,
               replacedUnverifiableEntry: true,
             });
@@ -415,6 +614,7 @@ const server = createServer(async (req, res) => {
         url: `${PUBLIC_URL}/i/${id}`,
         digest,
         message,
+        signedMessage,
         keySource: verification.keySource,
       });
       return;
@@ -528,6 +728,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`tillmark invoice server listening on :${PORT} (public URL ${PUBLIC_URL})`);
   console.log(`data dir: ${DATA_DIR}; indexer: ${INDEXER_URL}; checkout: ${CHECKOUT_ADDRESS || "(not set)"}`);
+  console.log(`merchant relayer: ${RELAYER_PRIVATE_KEY && CHECKOUT_ADDRESS ? "configured" : "NOT configured (RELAYER_PRIVATE_KEY / CHECKOUT_ADDRESS missing)"}`);
   console.log(`rate limit: ${RATE_LIMIT_PER_MINUTE}/min per client; invoice body cap: ${MAX_INVOICE_BODY_BYTES} bytes`);
   console.log("Testnet only (qorechain-diana). Testnet QOR is not money.");
 });

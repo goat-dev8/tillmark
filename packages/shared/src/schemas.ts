@@ -82,12 +82,35 @@ export const invoiceEnvelopeSchema = z
     body: invoiceBodySchema,
     signature: signatureSchema,
     message: z.string().min(1),
+    /** The exact bytes signed: signArbitrary prefix + canonical message.
+     *  Optional so envelopes stored before this field existed still parse. */
+    signedMessage: z.string().min(1).optional(),
     digest: hashSchema,
     createdAt: z.string().datetime(),
   })
   .strict();
 
 export type InvoiceEnvelope = z.infer<typeof invoiceEnvelopeSchema>;
+
+/** A merchant registration submission (Pattern A): the shop name + payout
+ *  the merchant bound to their PQ key with a signArbitrary signature. */
+export const merchantRegistrationSchema = z
+  .object({
+    merchant: lowercaseAddressSchema,
+    name: z
+      .string()
+      .min(1, "merchant name is required")
+      .max(64, "merchant name must be at most 64 bytes")
+      .refine((s) => new TextEncoder().encode(s).length <= 64,
+        "merchant name must be at most 64 bytes")
+      .refine((s) => !s.includes("|") && ![...s].some((c) => c < " " || c === "\x7f"),
+        "merchant name must not contain | or control characters"),
+    payout: lowercaseAddressSchema,
+    signature: signatureSchema,
+  })
+  .strict();
+
+export type MerchantRegistration = z.infer<typeof merchantRegistrationSchema>;
 
 /**
  * Validate an invoice body against a known current block number.

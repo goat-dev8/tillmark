@@ -6,8 +6,15 @@
  *   tillmark status <0x-address>                 pqcKeyStatus (eth_call) + REST PoP + window + grants
  *   tillmark sign-invoice --merchant-key <file> …  sign an invoice locally, print body + signature
  *   tillmark verify-invoice --invoice <file> …     verify an invoice signature against a key
+ *   tillmark sign-registration --merchant-key <file> --name <shop> --payout <0x..>
+ *                                                  sign the merchant-registration data
+ *                                                  (Pattern A: QoreX signArbitrary equivalent)
  *
  * The web app NEVER holds a merchant secret — this CLI is the signing path.
+ * Signatures are over the QoreX signArbitrary PREFIXED bytes
+ * ("qorechain-msg-v1|qorechain-diana|" + data): that is what the contract
+ * verifies with pqcVerify. A signature over the raw data does NOT verify
+ * (see docs/REDEPLOY_AND_RELAYER.md).
  * The secret key never appears in stdout, logs, or any file this CLI writes
  * except the 0600 key file itself. Testnet only (qorechain-diana, EVM 9800).
  * Testnet QOR is not money.
@@ -19,11 +26,15 @@ import { fetchEvmWindow, fetchPqKeyStatus } from "@qorechain/qoresign/network";
 import { hexToBytes, isAddress, toHex } from "viem";
 import {
   buildInvoiceMessage,
+  buildMerchantRegistrationData,
   buildQrPayload,
   encodeQrPayload,
   invoiceBodySchema,
   invoiceDigest,
-  invoiceMessageBytes,
+  invoiceSignedMessage,
+  invoiceSignedMessageBytes,
+  merchantRegistrationSignedBytes,
+  merchantRegistrationSignedMessage,
   orderIdHash,
   qorToUqor,
   uqorToWei,
@@ -104,6 +115,21 @@ Usage:
   tillmark verify-invoice --invoice <envelope.json> [--pubkey <0x..> | --merchant <0x..>]
       Verify an invoice signature against the merchant's ML-DSA-87 key
       (explicit pubkey, or fetched from the chain for --merchant).
+      Verifies the PREFIXED signed bytes, like the contract.
+
+  tillmark sign-registration --merchant-key <file> --name <shop> --payout <0x..>
+      [--server <url>] [--out <file>]
+      Sign the merchant-registration data
+      ("tillmark:merchant|<name>|<payout>") with the key file — the exact
+      bytes QoreX signArbitrary would sign (prefixed). Prints the data,
+      the signature and the relayer submission. With --server, POSTs it to
+      the invoice server's relayer endpoint (/api/merchant/register) and
+      prints the registration tx hash. The key file's public key must be
+      the key registered for --merchant (checked on chain unless
+      --no-registration-check); pass --merchant explicitly when the key
+      file's merchant address differs from the payout.
+      PROBE-GATED in the web app until the live QoreX signArbitrary probe
+      passes — this CLI is the working signing path today.
 
 Testnet QOR is not money.`);
 }
@@ -307,7 +333,11 @@ async function cmdSignInvoice(args: Args): Promise<void> {
   }
 
   const message = buildInvoiceMessage(body);
-  const messageBytes = invoiceMessageBytes(body);
+  const signedMessage = invoiceSignedMessage(body);
+  // Sign the PREFIXED bytes: that is what QoreX signArbitrary signs and
+  // what the contract verifies with pqcVerify. Signing the raw message
+  // would produce a signature the contract rejects (BadMerchantSignature).
+  const messageBytes = invoiceSignedMessageBytes(body);
   const signature = mldsa87.sign(key.secretKey, messageBytes);
   if (signature.length !== ML_DSA_87_SIGNATURE_LENGTH) {
     fail(`internal error: signature is ${signature.length} bytes, expected ${ML_DSA_87_SIGNATURE_LENGTH}`);
@@ -325,6 +355,7 @@ async function cmdSignInvoice(args: Args): Promise<void> {
     body,
     signature: toHex(signature),
     message,
+    signedMessage,
     digest,
     createdAt: new Date().toISOString(),
   };
@@ -369,6 +400,12 @@ async function cmdVerifyInvoice(args: Args): Promise<void> {
   if (envelope.message && envelope.message !== message) {
     fail("envelope message does not match the canonical message rebuilt from the body");
   }
+  if (
+    envelope.signedMessage &&
+    envelope.signedMessage !== invoiceSignedMessage(body)
+  ) {
+    fail("envelope signedMessage does not match the prefixed message rebuilt from the body");
+  }
   let pubkeyHex: string;
   if (typeof args.pubkey === "string") {
     pubkeyHex = args.pubkey.toLowerCase();
@@ -383,15 +420,18 @@ async function cmdVerifyInvoice(args: Args): Promise<void> {
   if (sig.length !== ML_DSA_87_SIGNATURE_LENGTH) {
     fail(`signature is ${sig.length} bytes, expected ${ML_DSA_87_SIGNATURE_LENGTH}`);
   }
+  // Verify the PREFIXED signed bytes — the same bytes the contract checks.
+  // A signature over the raw message fails here, exactly as on chain.
   const valid = mldsa87.verify(
     hexToBytes(pubkeyHex as `0x${string}`),
-    invoiceMessageBytes(body),
+    invoiceSignedMessageBytes(body),
     sig,
   );
   printJson({
     valid,
     digest: invoiceDigest(body),
     message,
+    signedMessage: invoiceSignedMessage(body),
     merchant: body.merchant,
     payee: body.payee,
     amountWei: body.amount,
@@ -399,6 +439,93 @@ async function cmdVerifyInvoice(args: Args): Promise<void> {
     nonce: body.nonce,
   });
   if (!valid) process.exitCode = 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* sign-registration                                                   */
+/* ------------------------------------------------------------------ */
+async function cmdSignRegistration(args: Args): Promise<void> {
+  const keyPath = req(args, "merchant-key");
+  const key = loadKeyFile(keyPath);
+  const name = req(args, "name");
+  const payout = req(args, "payout").toLowerCase();
+  if (!isAddress(payout)) fail(`--payout is not an EVM address: ${payout}`);
+  // The merchant is the key holder: the payout defaults to the merchant
+  // address derived from the key file's public key only when --merchant is
+  // given; otherwise the merchant is the address that holds this key on
+  // chain, which the caller must pass explicitly (the key file carries no
+  // EVM address). Require it — guessing would register the wrong shop.
+  const merchant = req(args, "merchant").toLowerCase();
+  if (!isAddress(merchant)) fail(`--merchant is not an EVM address: ${merchant}`);
+
+  const data = buildMerchantRegistrationData(name, payout);
+  const signedMessage = merchantRegistrationSignedMessage(name, payout);
+  const signedBytes = merchantRegistrationSignedBytes(name, payout);
+
+  // Registration check: the key file's pubkey must be the key registered
+  // for the merchant (same check as sign-invoice).
+  if (args["no-registration-check"] !== true) {
+    try {
+      const bech32Addr = evmAddressToBech32(merchant);
+      const status = await fetchPqKeyStatus({ rest: REST_URL, address: bech32Addr });
+      const registeredHex = status.publicKey ? toHex(status.publicKey).toLowerCase() : "";
+      if (!status.registered) {
+        console.error(`tillmark: warning: merchant ${merchant} has no PQ key registered on chain (registration check skipped by necessity — registerMerchant will revert)`);
+      } else if (registeredHex !== key.publicKeyHex) {
+        fail(`key file public key does not match the key registered for merchant ${merchant} on chain — refusing to sign`);
+      } else if (!status.possessionProven) {
+        console.error(`tillmark: warning: merchant key is registered WITHOUT proof of possession — the checkout contract requires possessionProven=true`);
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("refusing")) throw e;
+      console.error(`tillmark: warning: registration check failed (${e instanceof Error ? e.message : e}) — signing anyway`);
+    }
+  }
+
+  const signature = mldsa87.sign(key.secretKey, signedBytes);
+  if (signature.length !== ML_DSA_87_SIGNATURE_LENGTH) {
+    fail(`internal error: signature is ${signature.length} bytes, expected ${ML_DSA_87_SIGNATURE_LENGTH}`);
+  }
+  if (!mldsa87.verify(key.publicKey, signedBytes, signature)) {
+    fail("internal error: freshly made signature does not verify against the key file public key");
+  }
+
+  const outObj: Record<string, unknown> = {
+    merchant,
+    name,
+    payout,
+    data,
+    signedMessage,
+    signature: toHex(signature),
+    note: "Submit this signature to the relayer (it broadcasts registerMerchant from a funded account). The relayer can censor but never forge: only this key makes a valid signature.",
+  };
+
+  if (typeof args.server === "string") {
+    const base = args.server.replace(/\/$/, "");
+    const res = await fetch(`${base}/api/merchant/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ merchant, name, payout, signature: toHex(signature) }),
+    });
+    const saved = (await res.json().catch(() => ({}))) as {
+      txHash?: string;
+      blockNumber?: number;
+      status?: number;
+      error?: string;
+    };
+    if (!res.ok) {
+      fail(`relayer rejected the registration: HTTP ${res.status} ${saved.error ?? ""}`);
+    }
+    outObj.relayerTxHash = saved.txHash;
+    outObj.relayerBlockNumber = saved.blockNumber;
+    outObj.relayerStatus = saved.status;
+  }
+
+  if (typeof args.out === "string") {
+    writeFileSync(args.out, JSON.stringify(outObj, null, 2) + "\n");
+    console.error(`wrote ${args.out}`);
+  }
+  printJson(outObj);
 }
 
 /* ------------------------------------------------------------------ */
@@ -418,6 +545,9 @@ async function main(): Promise<void> {
         break;
       case "verify-invoice":
         await cmdVerifyInvoice(args);
+        break;
+      case "sign-registration":
+        await cmdSignRegistration(args);
         break;
       case undefined:
       case "--help":

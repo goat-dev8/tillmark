@@ -3,8 +3,9 @@
  *
  * CONFIRMED against contracts/TillmarkCheckout.sol (Agent 1): the contract
  * parses the invoice as canonical JSON with exactly this fixed key order
- * and rebuilds the message with the same builder (message.ts). The message
- * bytes are what pqcVerify checks; invoiceHash = keccak256(message).
+ * and rebuilds the message with the same builder (message.ts). The SIGNED
+ * bytes are the signArbitrary prefix + the message (message.ts,
+ * invoiceSignedMessageBytes); invoiceHash = keccak256(message).
  */
 import { encodeFunctionData, hexToBytes, keccak256, stringToBytes, toHex } from "viem";
 import type { InvoiceBody } from "./schemas.js";
@@ -54,6 +55,71 @@ export const CHECKOUT_ABI = [
     outputs: [{ internalType: "bool", name: "", type: "bool" }],
     stateMutability: "view",
     type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "bytes", name: "invoice", type: "bytes" },
+      { internalType: "bytes", name: "signature", type: "bytes" },
+    ],
+    name: "verify",
+    outputs: [
+      { internalType: "address", name: "merchant", type: "address" },
+      { internalType: "bool", name: "registered", type: "bool" },
+      { internalType: "bool", name: "possessionProven", type: "bool" },
+      { internalType: "bool", name: "valid", type: "bool" },
+      { internalType: "bytes32", name: "invoiceHash", type: "bytes32" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "address", name: "merchant", type: "address" },
+      { internalType: "string", name: "name", type: "string" },
+      { internalType: "address", name: "payout", type: "address" },
+      { internalType: "bytes", name: "signature", type: "bytes" },
+    ],
+    name: "registerMerchant",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "address", name: "merchant", type: "address" },
+      { internalType: "string", name: "name", type: "string" },
+      { internalType: "address", name: "payout", type: "address" },
+      { internalType: "bytes", name: "signature", type: "bytes" },
+    ],
+    name: "verifyMerchantRegistration",
+    outputs: [
+      { internalType: "bool", name: "registered", type: "bool" },
+      { internalType: "bool", name: "possessionProven", type: "bool" },
+      { internalType: "bool", name: "valid", type: "bool" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "address", name: "", type: "address" }],
+    name: "merchants",
+    outputs: [
+      { internalType: "string", name: "name", type: "string" },
+      { internalType: "address", name: "payout", type: "address" },
+      { internalType: "uint64", name: "registeredAt", type: "uint64" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: "address", name: "merchant", type: "address" },
+      { indexed: false, internalType: "string", name: "name", type: "string" },
+      { indexed: true, internalType: "address", name: "payout", type: "address" },
+    ],
+    name: "MerchantRegistered",
+    type: "event",
   },
   {
     anonymous: false,

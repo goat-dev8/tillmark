@@ -32,6 +32,18 @@ export const ML_DSA_87_ALGORITHM_ID = 1;
 
 /** Version tag of the canonical invoice message. */
 export const INVOICE_MESSAGE_VERSION = "tillmark-invoice-v1";
+/**
+ * Prefix QoreX signArbitrary applies to every signed message:
+ * "qorechain-msg-v1|<chainId>|" for qorechain-diana. The merchant signs the
+ * canonical message as `data`; the contract verifies PREFIX + data.
+ * Proven contract-side (probes/signarbitrary-prefix-proof.mjs): pqcVerify
+ * over the prefixed bytes is true, over the raw bytes false.
+ */
+export const SIGN_ARBITRARY_PREFIX = "qorechain-msg-v1|qorechain-diana|";
+/** Registration data tag: "tillmark:merchant|<name>|<payout>". */
+export const MERCHANT_REGISTRATION_VERSION = "tillmark:merchant";
+/** Longest merchant name the registry accepts, in bytes. */
+export const MAX_MERCHANT_NAME_BYTES = 64;
 /** Native denom used on invoices. */
 export const NATIVE_DENOM = "uqor";
 

@@ -10,6 +10,8 @@ import {
   buildInvoiceMessage,
   invoiceDigest,
   invoiceMessageBytes,
+  invoiceSignedMessageBytes,
+  merchantRegistrationSignedBytes,
   orderIdHash,
 } from "@tillmark/shared";
 
@@ -47,7 +49,10 @@ function signedInvoice(nonce = "99", orderId = "ORDER-SERVER-1") {
     expiryBlock: 99999999,
     nonce,
   };
-  const signature = toHex(mldsa87.sign(secretKey, invoiceMessageBytes(body)));
+  // The key signs PREFIX + canonical message (what QoreX signArbitrary
+  // produces and the contract verifies). A raw-message signature is
+  // rejected by the server (422) — see the test below.
+  const signature = toHex(mldsa87.sign(secretKey, invoiceSignedMessageBytes(body)));
   return { body, signature, publicKey: toHex(publicKey), message: buildInvoiceMessage(body) };
 }
 
@@ -112,14 +117,42 @@ describe("invoice server", () => {
     expect(envelope.signature).toBe(inv.signature);
     expect(envelope.message).toBe(inv.message);
     expect(envelope.digest).toBe(created.digest);
-    // the signature verifies against the key that signed it
+    // the signature verifies against the key that signed it, over the
+    // prefixed signed bytes
     expect(
       mldsa87.verify(
         hexToBytes(inv.publicKey as `0x${string}`),
-        invoiceMessageBytes(inv.body),
+        invoiceSignedMessageBytes(inv.body),
         hexToBytes(envelope.signature as `0x${string}`),
       ),
     ).toBe(true);
+  }, 30_000);
+
+  it("POST rejects a signature made over the RAW message (no prefix)", async () => {
+    // A v1-format signature (raw canonical message, no signArbitrary
+    // prefix) must be refused with 422, exactly as the contract refuses
+    // it with BadMerchantSignature.
+    const { publicKey, secretKey } = mldsa87.keygen();
+    const body = {
+      version: "tillmark-invoice-v1" as const,
+      chainId: 9800 as const,
+      contract: "0x1111111111111111111111111111111111111111",
+      merchant: "0x2222222222222222222222222222222222222222",
+      payee: "0x3333333333333333333333333333333333333333",
+      amount: "1000000000000000000",
+      denom: "uqor",
+      orderId: "ORDER-SERVER-RAW",
+      orderIdHash: orderIdHash("ORDER-SERVER-RAW"),
+      expiryBlock: 99999999,
+      nonce: "94",
+    };
+    const rawSig = toHex(mldsa87.sign(secretKey, invoiceMessageBytes(body)));
+    const res = await postInvoice(BASE, {
+      body,
+      signature: rawSig,
+      publicKey: toHex(publicKey),
+    });
+    expect(res.status).toBe(422);
   }, 30_000);
 
   it("POST rejects an uppercase address, a short signature and an unknown invoice 404s", async () => {
@@ -150,7 +183,7 @@ describe("invoice server", () => {
     expect(noKey.status).toBe(422);
 
     // (b) forged signature: right length, wrong bytes.
-    const forged = toHex(mldsa87.sign(mldsa87.keygen().secretKey, invoiceMessageBytes(inv.body)));
+    const forged = toHex(mldsa87.sign(mldsa87.keygen().secretKey, invoiceSignedMessageBytes(inv.body)));
     const badSig = await postInvoice(BASE, {
       body: inv.body,
       signature: forged,
@@ -203,6 +236,24 @@ describe("invoice server", () => {
     const status = (await res.json()) as { paid: boolean; source: string };
     expect(status.paid).toBe(false);
     expect(status.source).toMatch(/unknown/);
+  }, 30_000);
+
+  it("GET /api/merchant/<address> and POST /api/merchant/register answer 503 when the relayer is not configured", async () => {
+    const get = await fetch(`${BASE}/api/merchant/0x2222222222222222222222222222222222222222`);
+    expect(get.status).toBe(503);
+    const post = await fetch(`${BASE}/api/merchant/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        merchant: "0x2222222222222222222222222222222222222222",
+        name: "My Shop",
+        payout: "0x3333333333333333333333333333333333333333",
+        signature: `0x${"ab".repeat(4627)}`,
+      }),
+    });
+    expect(post.status).toBe(503);
+    const json = (await post.json()) as { error: string };
+    expect(json.error).toMatch(/not configured/);
   }, 30_000);
 
   it("GET /rest/* proxies to the Cosmos REST endpoint", async () => {
@@ -316,6 +367,11 @@ describe("chain-authoritative signature verification (stub RPC)", () => {
         TILLMARK_DATA_DIR: dataDir,
         INDEXER_URL: "http://localhost:9",
         EVM_RPC_URL: `http://localhost:${STUB_PORT}`,
+        // Dummy relayer key (test-only, never a real key): verification
+        // fails before any broadcast in these tests, so it is never used
+        // to sign. CHECKOUT_ADDRESS only gates the endpoint on.
+        RELAYER_PRIVATE_KEY: "0x1111111111111111111111111111111111111111111111111111111111111111",
+        CHECKOUT_ADDRESS: "0x1111111111111111111111111111111111111111",
       },
       stdio: "pipe",
     });
@@ -346,7 +402,7 @@ describe("chain-authoritative signature verification (stub RPC)", () => {
     const attacker = mldsa87.keygen();
 
     // Phase 1: merchant not registered yet — a provided-key entry stores.
-    const attackerSig = toHex(mldsa87.sign(attacker.secretKey, invoiceMessageBytes(body)));
+    const attackerSig = toHex(mldsa87.sign(attacker.secretKey, invoiceSignedMessageBytes(body)));
     const squat = await postInvoice(CHAIN_BASE, {
       body,
       signature: attackerSig,
@@ -369,7 +425,7 @@ describe("chain-authoritative signature verification (stub RPC)", () => {
 
     // The real merchant's signature verifies against the chain key and
     // replaces the unverifiable provided-only entry.
-    const realSig = toHex(mldsa87.sign(real.secretKey, invoiceMessageBytes(body)));
+    const realSig = toHex(mldsa87.sign(real.secretKey, invoiceSignedMessageBytes(body)));
     const realPost = await postInvoice(CHAIN_BASE, { body, signature: realSig });
     expect(realPost.status).toBe(200);
     expect(realPost.json.keySource).toBe("chain");
@@ -380,5 +436,40 @@ describe("chain-authoritative signature verification (stub RPC)", () => {
     expect(got.status).toBe(200);
     const envelope = (await got.json()) as { signature: string };
     expect(envelope.signature).toBe(realSig);
+  }, 120_000);
+
+  it("POST /api/merchant/register refuses an unregistered merchant and a bad signature for a registered one (422, nothing broadcast)", async () => {
+    const merchant = "0x6666666666666666666666666666666666666666";
+    const payout = "0x3333333333333333333333333333333333333333";
+    const key = mldsa87.keygen();
+    const sig = toHex(
+      mldsa87.sign(key.secretKey, merchantRegistrationSignedBytes("My Shop", payout)),
+    );
+
+    // (a) Merchant not registered on chain: the relayer cannot verify.
+    const unregistered = await fetch(`${CHAIN_BASE}/api/merchant/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ merchant, name: "My Shop", payout, signature: sig }),
+    });
+    expect(unregistered.status).toBe(422);
+
+    // (b) Merchant registers the key on chain, but the signature is forged
+    // (signed by a different key): refused before any broadcast.
+    chainKeys.set(merchant, toHex(mldsa87.keygen().publicKey).toLowerCase());
+    const forged = await fetch(`${CHAIN_BASE}/api/merchant/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ merchant, name: "My Shop", payout, signature: sig }),
+    });
+    expect(forged.status).toBe(422);
+
+    // (c) A pipe in the name fails validation (400), not verification.
+    const badName = await fetch(`${CHAIN_BASE}/api/merchant/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ merchant, name: "A|B", payout, signature: sig }),
+    });
+    expect(badName.status).toBe(400);
   }, 120_000);
 });
