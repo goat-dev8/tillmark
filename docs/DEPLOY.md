@@ -291,3 +291,27 @@ Rig notes for the next live run (learned the hard way, 29 Nov 2026):
 - `:9226` is shared with other agents (a rekey-app tab was open throughout);
   their pending QoreX prompts and transactions interleave with Tillmark's
   (payer nonces 111/113/115/117 in this run were theirs).
+
+## Snapshot update — 18 refusals (29 Nov 2026)
+
+The recorded snapshot (`apps/web/public/snapshot.json`) said 6 paid /
+14 refused / 6 signed, but the /check page already listed evidence for
+more refusals than the snapshot counted. The count was wrong, not the
+evidence: the four demo-002 tampers from test loop 1 (swapped payee
+`0x290fd036…` block 10964471, swapped payee on the paid fixture
+`0xa5770b45…` block 10964547, tampered body `0x37854d82…` block 10965631,
+tampered body re-run `0x8ca24062…` block 10966891 — all four reverted
+`BadMerchantSignature`, 0 logs, no funds moved) were listed on /check
+but never added to the snapshot, while the ten v1 refusals and the v2
+SHA-256 binding refusal (`0x9e306615…` block 10954831) were in the
+snapshot but missing from /check.
+
+Fix: every refusal tx (the 14 old + the 4 demo-002 tampers = 18) was
+re-checked on chain with `cast receipt` — all 18 return status 0, and
+the blocks match the ones recorded here. The snapshot now reads
+6 paid / **18 refused** / 6 signed with all 18 hashes in
+`refusal_txs`, and /check lists all 20 receipts (2 pays + 18
+refusals), so the ledger, the snapshot and /check agree exactly. A
+vitest regression (`src/lib/__tests__/snapshot.test.ts`) now fails the
+build if the snapshot counts ever drift from the hash lists again, or
+if a refusal hash in the snapshot is missing from /check.

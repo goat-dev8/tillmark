@@ -6,10 +6,14 @@ import { Tag } from '../components/bits';
 
 /** Live receipts from the v2 contract's own test run (29 Nov 2026,
  *  docs/DEPLOY.md) — team test runs, not outside users.
- *  Recorded snapshot, not a live query: the two newest tampers
- *  (blocks 10,965,631 and 10,966,891) were re-checked on chain
- *  (status 0, gas 589,108, 0 logs, revert 0xc3361151 =
- *  BadMerchantSignature) when added in test-loop-3. */
+ *  2 genuine pays + 18 refusal receipts = 20 rows, matching the
+ *  snapshot (6 paid / 18 refused / 6 signed). Every refusal below
+ *  was re-checked on chain (status 0) when the snapshot was updated
+ *  from 14 to 18 on 29 Nov 2026: the four demo-002 tampers were
+ *  missing from the snapshot although they were already listed here,
+ *  and the ten v1 refusals plus the v2 SHA-256 binding refusal were
+ *  missing from this page although they were already in the snapshot.
+ *  Both lists now carry the same 18. */
 const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
   { label: 'Genuine pay of the demo invoice (demo-002) — 0.01 QOR, Paid event emitted, paid() = true (Paid-event digest 0xa6e9d4…, the demo digest)', tx: '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', block: 10964508, outcome: 'Paid · status 1' },
   { label: 'Swapped payee on the demo invoice (demo-002) — reverted BadMerchantSignature, no funds moved', tx: '0x290fd036d5000854e7681eb076f69f66138f44a49b38e192fa7fe3d13412c7f5', block: 10964471, outcome: 'Reverted · status 0' },
@@ -20,6 +24,17 @@ const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string
   { label: 'Swapped payee — reverted BadMerchantSignature, no funds moved', tx: '0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b', block: 10954822, outcome: 'Reverted · status 0' },
   { label: 'Replay of the paid invoice — reverted, invoice already paid', tx: '0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492', block: 10954826, outcome: 'Reverted · status 0' },
   { label: 'Expired invoice — reverted, invoice expired', tx: '0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8', block: 10954829, outcome: 'Reverted · status 0' },
+  { label: 'SHA-256 orderIdHash invoice — reverted, orderId hash does not match orderId (the binding check runs before the signature check)', tx: '0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28', block: 10954831, outcome: 'Reverted · status 0' },
+  { label: 'Out-of-gas attempt on the v1 contract — reverted, pay costs ~590k gas and the 500,000 limit ran out (superseded v1 contract)', tx: '0x28fe60a21c24b6337d97cdede780a6d12885668cf01ff71e39853052837b0f97', block: 10940840, outcome: 'Reverted · status 0' },
+  { label: 'Swapped payee on the v1 contract — reverted, invoice signature does not match (superseded v1 contract)', tx: '0x3ccc3ba8f19428b944bd7ef8e728ec730055a5a5b3597f766228a4a78f39c376', block: 10940871, outcome: 'Reverted · status 0' },
+  { label: 'Replay on the v1 contract — reverted, invoice already paid (superseded v1 contract)', tx: '0x780ce4c96753f4353c9d9f557f95eb67ab4b7767358bb659fc89109129bd9f62', block: 10940873, outcome: 'Reverted · status 0' },
+  { label: 'Expired invoice on the v1 contract — reverted, invoice expired (superseded v1 contract)', tx: '0x25212df77fdb4990221ed01e26ef32aea3cb4388694dbcd6ebe03fb065bf5d7d', block: 10940875, outcome: 'Reverted · status 0' },
+  { label: 'Swapped payee on the v1 contract — reverted, invoice signature does not match (superseded v1 contract)', tx: '0x0188252b35c53602466c2c4e39a2fb39fc41721cb8ee8437a126c8e65c6f3689', block: 10943168, outcome: 'Reverted · status 0' },
+  { label: 'Replay on the v1 contract — reverted, invoice already paid (superseded v1 contract)', tx: '0xc80ceb75c18e33b72bf0159379455970ed58d26c85e4bce2a08ed43cd8f5de0b', block: 10943170, outcome: 'Reverted · status 0' },
+  { label: 'Expired invoice on the v1 contract — reverted, invoice expired (superseded v1 contract)', tx: '0x663847ea3a4444028c5def63eafb706317d33378ad57e4abcbeac74d27b03dc7', block: 10943172, outcome: 'Reverted · status 0' },
+  { label: 'Swapped payee on the v1 contract — reverted, invoice signature does not match (superseded v1 contract)', tx: '0x7df77df3e1102812471a8c961359b4cf1a69a7e29e550cb9091c43e8fafd8fe2', block: 10947273, outcome: 'Reverted · status 0' },
+  { label: 'Replay on the v1 contract — reverted, invoice already paid (superseded v1 contract)', tx: '0x6c6dd9dcbf8a9b662bcf86860b47571c2613a692669d249f4f24307e7b219163', block: 10947277, outcome: 'Reverted · status 0' },
+  { label: 'Expired invoice on the v1 contract — reverted, invoice expired (superseded v1 contract)', tx: '0xf1b113ea1b30ce4d956c94a371ed988a5e7cece37a3130191df4c4492da97573', block: 10947278, outcome: 'Reverted · status 0' },
 ];
 
 export function CheckPage() {
@@ -90,7 +105,7 @@ export function CheckPage() {
         <li><strong>Receipt.</strong> The receipt is the Paid event on chain — invoice hash, merchant, payer, amount. Paste a transaction hash above to check it.</li>
       </ol>
       <h2>Receipts on chain right now</h2>
-      <p className="tm-form__note">Team test runs on the v2 contract (<a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{shortHash(CONTRACT_ADDRESS)}</a>), 29 Nov 2026 — not outside users. <Tag kind="RECORDED" title="Recorded 29 Nov 2026, team test runs on Diana" /></p>
+      <p className="tm-form__note">Team test runs on the v1 (superseded 29 Nov 2026) and v2 contracts (<a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{shortHash(CONTRACT_ADDRESS)}</a>), 29 Nov 2026 — not outside users. 18 refusals + 2 genuine pays below, matching the recorded snapshot (6 paid / 18 refused / 6 signed). <Tag kind="RECORDED" title="Recorded 29 Nov 2026, team test runs on Diana" /></p>
       <ul className="tm-list">
         {LIVE_RECEIPTS.map((r) => (
           <li key={r.tx}><a href={explorerTx(r.tx)} target="_blank" rel="noreferrer"><strong>{r.outcome}</strong> — {r.label} · tx <span className="tm-mono">{shortHash(r.tx)}</span> · block {r.block.toLocaleString()}</a></li>

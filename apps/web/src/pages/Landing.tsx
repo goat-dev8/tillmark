@@ -142,12 +142,12 @@ function Receipt() {
           </Reveal>
           <Reveal className="tm-receipt__foot">
             <div className="tm-ledger">
-              {/* Fallbacks mirror public/snapshot.json (6/14/6 at capture) so
+              {/* Fallbacks mirror public/snapshot.json (6/18/6 at capture) so
                   even the pre-fetch paint shows the recorded counts; the
                   live snapshot replaces them on load, and Count now tracks
                   it before the ledger scrolls into view (N-2). */}
               <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 6} /></strong></div>
-              <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 14} /></strong></div>
+              <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 18} /></strong></div>
               <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 6} /></strong></div>
               <div className="tm-ledger__block"><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
               <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
