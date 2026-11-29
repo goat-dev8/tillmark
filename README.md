@@ -15,6 +15,10 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 - **QCAI Stage 1 audit:** **75/100, MEDIUM** (0 Critical, 2 High, 2 Medium, 2 Low) —
   <https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F>
   (dashboard link; the report page is a signed-in app — see [QCAI](#qcai-stage-1--75100-medium))
+- **QCAI Stage 2 audit:** **85/100, MEDIUM** (0 Critical, 1 High, 2 Medium, 2 Low) —
+  same unchanged source, re-run 29 Nov 2026 — **0 real findings**, verdicts in
+  `docs/AUDIT.md`; authentic dashboard PDF in `docs/audit/stage-2-2026-11-29.pdf`
+  (dashboard audit ID `1795979941354`)
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
@@ -207,7 +211,14 @@ verifiable copy.
 **Verdict after first-hand code review: 0 real findings.** Two of the six
 (ETH-001, ETH-004) are factually wrong about the code; the rest are by-design
 properties. No code changed, no redeploy. Full notes: `docs/AUDIT.md`.
-Stage 2 (a second run on the same source, same setting) is not run yet.
+Stage 2 (a second run on the same source, same setting) is **DONE: 85/100,
+MEDIUM** (0 Critical, 1 High, 2 Medium, 2 Low), 29 Nov 2026 21:19 EET — up
+from 75 on the same unchanged source (the auditor is LLM-based, so scores
+move between runs). **0 real findings** — the same five Stage 1 themes,
+reworded; full per-finding verdicts in `docs/AUDIT.md`. Authentic
+dashboard-exported PDF: `docs/audit/stage-2-2026-11-29.pdf` (dashboard audit
+ID `1795979941354`; the public dashboard link is not yet recorded — the
+report page is a signed-in app).
 
 | ID | Severity | Finding | Verdict + evidence |
 |---|---|---|---|
@@ -302,6 +313,16 @@ server; a payer who pastes an address from an untrusted chat message.
   QoreX (Pattern A) with the CLI as fallback; if QoreX changes its signing
   format, the `PREFIX` in the contract must match it or signatures stop
   verifying.
+- **v1 → v2 migration: `paid[]` did not migrate.** The v2 contract started
+  with an empty paid set, so a v1 invoice re-signed with its old nonce could
+  be paid a second time on v2. The mitigation is procedural, not on chain:
+  merchants must use fresh nonces for every invoice issued after the
+  redeploy, and the CLI's nonce ledger refuses to reuse a nonce on the same
+  machine. Full runbook: `docs/REDEPLOY_AND_RELAYER.md` §2.
+- **The merchant registry is naming-only.** `pay()` does not require registry
+  membership — the registry binds a shop name and payout to a merchant key so
+  the payer sees who they are paying, but it adds no protection to `pay()`
+  itself; the signature check is the protection.
 
 ## Screenshots
 

@@ -12,12 +12,12 @@
 > item 3), which still need the user. The v1 record is kept in
 > `docs/DEPLOY.md` under "Previous deployment — v1".
 
-Status: **source is v2, the deployed contract is v1. No redeploy has been
-done by this work** — redeploying changes the contract address, the
-fixtures, and the live site, and that decision is pending with the user
-(the audit already asked for a redeploy once before). Everything below is
-implemented in source + tests and documented so the redeploy is a
-checklist, not a redesign.
+Status: **REDEPLOYED 29 Nov 2026.** The v2 source is live at
+`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e` (deploy tx
+`0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`,
+block 10954801; `eth_getCode` byte-identical to the source build). This file
+is now the run record of that redeploy, not a pre-redeploy checklist —
+§3 is done, §5/§6 updated to the live state.
 
 ## 1. What changed in the source (v2)
 
@@ -28,7 +28,7 @@ checklist, not a redesign.
 | `verify(bytes invoice, bytes signature)` view → `(merchant, registered, possessionProven, valid, invoiceHash)` | contract | The payer's green line "signature verified on chain" is a live `eth_call`, no gas. Signature-only: it does NOT check expiry, paid, value, chain or contract — `pay()` still enforces all of those. A wrong-length signature returns `valid=false` instead of reverting; a malformed invoice reverts (same parse as `pay()`). |
 | `registerMerchant(merchant, name, payout, signature)` + `merchants` mapping + `MerchantRegistered` event + `verifyMerchantRegistration` view | contract | Pattern A shop registry: the merchant binds a shop name + payout to their PQ key with a `signArbitrary` signature over `"tillmark:merchant\|<name>\|<payout>"` (prefixed). Anyone may submit (the relayer does); only the merchant's key makes a valid signature, so a submitter can censor but never forge. Naming only — `pay()` does NOT require registry membership. |
 | Shared lib / CLI / server sign + verify the PREFIXED bytes | `packages/shared`, `packages/cli`, `packages/server` | `invoiceSignedMessageBytes()`, `merchantRegistrationSignedBytes()` are the single source of truth. The server refuses a raw-message signature with 422, exactly as the contract refuses it with `BadMerchantSignature`. |
-| Merchant page `/merchant` (PROBE-GATED) | `apps/web` | Register shop + sign invoices through QoreX `signArbitrary`, with the CLI as the working fallback. |
+| Merchant page `/merchant` (LIVE — probe A passed day-1) | `apps/web` | Register shop + sign invoices through QoreX `signArbitrary`, with the CLI as the working fallback. |
 | Pay page live `verify()` + registry name | `apps/web/src/pages/PayPage.tsx` | The payer sees the on-chain verification and the shop name read from the chain. `verify()` returning `valid=false` blocks a pay locally (no gas) — except in the tamper lab, which broadcasts on purpose to get the real failing tx hash. |
 
 `invoiceHash` is **unchanged**: `keccak256` of the canonical message, NOT
@@ -59,11 +59,11 @@ same as before. Only the signed bytes changed.
   and the contract is larger; the ~590k estimate / ~650k limit guidance in
   `CONTRACT_API.md` is v1-measured. Re-measure with `eth_estimateGas` on
   the new contract and update the docs before telling payers a number.
-- **The QCAI audit (if run) is for the new source.** The v1 audit notes in
-  `docs/AUDIT.md` describe the old `pay()`; a Stage 1 run after the
-  redeploy audits v2 (see the AUDIT.md gap — Stage 1 has not run yet).
+- **The QCAI audit is for the new (v2) source.** Stage 1 ran after the
+  redeploy: **75/100**; Stage 2 re-ran the same source: **85/100** — both
+  in `docs/AUDIT.md`, 0 real findings in either run.
 
-## 3. Redeploy checklist (for the user to approve, then run)
+## 3. Redeploy checklist — DONE 29 Nov 2026 (kept as the run record)
 
 1. **Decision:** approve the redeploy + the new address becoming the
    production TillmarkCheckout (old address stays as the v1 record in
@@ -97,9 +97,8 @@ same as before. Only the signed bytes changed.
    have run by then.
 10. Update `docs/AUDIT.md` with the v2 source hash and the re-measured gas.
 
-Until step 7 lands, the site keeps pointing at v1 (raw signatures,
-`verify()` unavailable, registry reads unavailable) and says so in the UI
-instead of pretending otherwise.
+Step 7 landed 29 Nov 2026: the site points at v2 (see the README proof
+table).
 
 ## 4. Relayer — decision
 
@@ -145,27 +144,28 @@ instead of pretending otherwise.
   out with the same interface — the page and the CLI post to the same
   path either way.
 
-## 5. PROBE-GATED — what is gated, what works now
+## 5. What is gated, what works now (updated to the live state, 29 Nov 2026)
 
 | Flow | Status |
 |---|---|
-| Merchant registration via QoreX `signArbitrary` | **PROBE-GATED** — waits on live probe A. The page, the contract, the relayer and the CLI path are all built; the refusal is handled as a human message. |
-| Invoice signing via QoreX `signArbitrary` | **PROBE-GATED** — same gate. |
+| Merchant registration via QoreX `signArbitrary` | **LIVE** — probe A ran day-1 (29 Nov 2026): `/merchant` banner reads LIVE (`docs/DEPLOY.md` P-1). A full merchant-registration broadcast through the relayer is still unproven — the CLI path is the working fallback. |
+| Invoice signing via QoreX `signArbitrary` | **LIVE** — same probe A (`signArbitrary` verified on chain day-1). |
 | Merchant registration via CLI (`tillmark sign-registration`) | **Works now** — signs the same prefixed bytes with the key file; `--server` posts to the relayer. |
 | Invoice signing via CLI (`tillmark sign-invoice`) | **Works now** (prefixed bytes). |
 | Payer: QoreX EVM coin-60 (primary) + browser wallet fallback | **As built in a4d1a62** — unchanged by this work; probe B (live EVM send) still unrun. |
-| Payer: live `verify()` on `/pay` | **Works in source; unavailable on the deployed v1 contract** until the redeploy. The UI says so instead of faking it. |
-| Tamper lab (swapped payee → revert + tx hash) | **Works on v1** with the string revert; **on v2 it is `BadMerchantSignature`** (contract + frontend + tests updated; live v2 tx still to be recorded at the redeploy). |
-| Relayer endpoint | **Built, gated on config** — 503 until `RELAYER_PRIVATE_KEY` is set in Render. No key exists anywhere in the repo. |
+| Payer: live `verify()` on `/pay` | **LIVE on v2** — `verify()` is a live `eth_call` on the deployed contract; `/pay/demo` reads `paid()` and `pqcKeyStatus` live. |
+| Tamper lab (swapped payee → revert + tx hash) | **Works on v2** — `BadMerchantSignature`; live v2 tampers recorded in `docs/DEPLOY.md` (swapped payee `0x88d1cc81…`, replay `0x6efb4003…`, expired `0xcd88f8b5…`, SHA-256 binding `0x9e306615…`). |
+| Relayer endpoint | **LIVE** — `RELAYER_PRIVATE_KEY` is set in Render; `/health` reports `relayerConfigured: true`. A full merchant-registration broadcast through it is still unproven. |
 
-## 6. Pending decisions (with the user)
+## 6. Decisions (resolved 29 Nov 2026 — kept as the record)
 
-1. **Redeploy** the checkout contract (v2) — see §3.
-2. **Fund + enable the relayer** — set `RELAYER_PRIVATE_KEY` in Render
-   (and fund that account with testnet QOR).
-3. **Probe A** (live `signArbitrary` from the real QoreX extension) — the
-   parent runs it from the user's Chrome; it is the only thing that
-   un-gates the QoreX signing flows. If it refuses, the refusal is a real
-   result and the flows stay gated.
+1. **Redeploy** the checkout contract (v2) — see §3. **DONE 29 Nov 2026**
+   (block 10954801).
+2. **Fund + enable the relayer** — `RELAYER_PRIVATE_KEY` is set in Render
+   (`/health` reports `relayerConfigured: true`). **DONE as config**; a full
+   merchant-registration broadcast through it is still unproven.
+3. **Probe A** (live `signArbitrary` from the real QoreX extension) —
+   **DONE day-1** (`/merchant` banner reads LIVE, `docs/DEPLOY.md` P-1).
 4. **Demo fixture regeneration** after the redeploy (needs the merchant
-   key in `env.txt` — owner action).
+   key in `env.txt` — owner action). **DONE** — demo-003 is the current
+   fixture, signed over the prefixed bytes.

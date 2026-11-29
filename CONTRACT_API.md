@@ -139,8 +139,8 @@ vice versa.
    4627 bytes; public key 2592 bytes, algorithm id 1, PoP-proven on chain.
    (Through QoreX, pass the canonical message as `data` to
    `signArbitrary` — the wallet applies the prefix itself. The result is
-   the same signed bytes. **PROBE-GATED:** the live day-1 probe A has not
-   passed yet; see `docs/REDEPLOY_AND_RELAYER.md` §5.)
+   the same signed bytes. (Probe A passed day-1, 29 Nov 2026: live
+   `signArbitrary` verified on chain; see `docs/REDEPLOY_AND_RELAYER.md` §5.)
 3. Send `pay(invoiceBytes, signature)` with `value == amount` (wei).
    The test merchant key lives ONLY in `~/workspace/user/files/env.txt` as
    `TILLMARK_MERCHANT_MNEMONIC` (testnet only, never in a repo file).
