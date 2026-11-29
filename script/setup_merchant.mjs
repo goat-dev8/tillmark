@@ -3,7 +3,9 @@
 //   step1  verify deployer keys + create fresh merchant (mnemonic -> env.txt only)
 //   step2  fund merchant with 2 QOR via Cosmos MsgSend (hybrid-signed by deployer)
 //   step3  P0.4 EVM tests: no-PQ-key account pays OK; PQ account without window fails
-//   step4  open EVM window for deployer (hybrid-signed MsgOpenEVMWindow)
+//   step4  open SCOPED EVM window for deployer (hybrid-signed MsgOpenEVMWindow,
+//          allowedTargets = [TillmarkCheckout v2] only — the window admits
+//          calls to the checkout contract and nothing else)
 //   step5  register merchant PQ key V2 + PoP (classical-signed first registration)
 //   step6  verify merchant status via REST + pqcKeyStatus
 // Secrets are NEVER printed. Only addresses, hashes and codes are logged.
@@ -113,10 +115,19 @@ if (step === 'step1') {
   }
 } else if (step === 'step4') {
   const d = loadDeployer();
+  // Scoped window (fest FAQ: "a scoped window (limited blocks, transactions,
+  // value and targets) is the safer choice"; allowed_targets is checked
+  // against the transaction's recipient only, so list the checkout — the
+  // contract's own pqcVerify/pqcKeyStatus calls are not checked). The window
+  // admits ONLY calls to TillmarkCheckout v2: payments and the relayer's
+  // merchant-register call both target it. Deploy before opening (a window
+  // with allowed_targets refuses contract creation); probes that send
+  // elsewhere need their own separate window.
+  const checkout = JSON.parse(fs.readFileSync(new URL('./deployment.json', import.meta.url), 'utf8')).address;
   const maxValue = process.env.MAX_VALUE_UQOR || '100000000';
   const msg = {
     typeUrl: '/qorechain.pqc.v1.MsgOpenEVMWindow',
-    value: cosmos.msgOpenEvmWindowEncode({ sender: d.bech32, blocks: 7200, maxTxs: 50, maxValue }),
+    value: cosmos.msgOpenEvmWindowEncode({ sender: d.bech32, blocks: 7200, maxTxs: 50, maxValue, allowedTargets: [checkout] }),
   };
   const res = await cosmos.sendCosmosTx({ signer: d, msg, gasLimit: 400000, feeUqor: 80000 });
   console.log('OpenEVMWindow broadcast:', JSON.stringify(res));

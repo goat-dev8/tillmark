@@ -114,6 +114,20 @@ relayer broadcasts). Shop **"G1 Test Shop"**:
   relayer broadcast needs a live window — reopen it in QoreX if the
   endpoint starts 502-ing again with that message.
 
+  Scoped window (30 Nov 2026): the project's own opener,
+  `script/setup_merchant.mjs step4`, now opens the deployer's window with
+  `allowedTargets: [TillmarkCheckout v2 0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e]`
+  — 7,200 blocks, 50 txs, 100,000,000 uqor cap. Per the fest FAQ,
+  `allowed_targets` is checked against the transaction's recipient only, so
+  the window admits payments and the relayer's register call (both target the
+  checkout) and refuses everything else; the contract's own
+  `pqcVerify`/`pqcKeyStatus` calls are not checked. A window with
+  `allowed_targets` refuses contract creation, so deploy first, then open.
+  The encoding was verified byte-for-byte (the scoped message carries the
+  checkout address as field 6); the next live window opening through step4
+  will be the scoped one — no live window is open right now, and opening one
+  needs the deployer key, so it is an ops step, not a code claim.
+
 ## Live tests
 
 See `script/live_test.mjs` output (recorded at the end of this file,
