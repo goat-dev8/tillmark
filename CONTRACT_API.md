@@ -2,6 +2,18 @@
 
 Testnet only: **qorechain-diana, EVM chain id 9800**. Testnet QOR is not money.
 
+> **Source v2 vs deployed v1 (29 Nov 2026).** The source in this repo
+> (`contracts/TillmarkCheckout.sol`) verifies signatures over the
+> **prefixed** bytes, has `verify()` + the merchant registry, and reverts
+> with `BadMerchantSignature`. The contract actually deployed at the
+> address below is **v1**: it verifies the **raw** message, has no
+> `verify()`/registry, and reverts with the string `"invoice signature
+> does not match"`. The redeploy is pending with the user — see
+> `docs/REDEPLOY_AND_RELAYER.md` for the checklist and the migration
+> (every v1 signature must be re-signed). Until the redeploy, integrators
+> target v1 as documented in the live-evidence section below; the v2 API
+> in this file is the source of truth for the new deployment.
+
 ## Deployed contract
 
 - Address: `0x404d346148ca754257F6c24e673afA4bd32617B9`
@@ -16,25 +28,44 @@ Testnet only: **qorechain-diana, EVM chain id 9800**. Testnet QOR is not money.
 - Explorer: https://explore.qore.network
 - Full deploy + live-test record: `docs/DEPLOY.md`; probes: `probes/PROBES.md`
 
-## ABI summary
+## ABI summary (v2 source)
 
 ```solidity
 function pay(bytes invoice, bytes signature) external payable;
 function paid(bytes32 invoiceHash) external view returns (bool);
+function verify(bytes invoice, bytes signature) external view
+    returns (address merchant, bool registered, bool possessionProven, bool valid, bytes32 invoiceHash);
+function registerMerchant(address merchant, string name, address payout, bytes signature) external;
+function verifyMerchantRegistration(address merchant, string name, address payout, bytes signature) external view
+    returns (bool registered, bool possessionProven, bool valid);
+function merchants(address) external view returns (string name, address payout, uint64 registeredAt);
 event Paid(bytes32 indexed invoiceHash, address indexed merchant, address indexed payer, uint256 amount);
+event MerchantRegistered(address indexed merchant, string name, address indexed payout);
+error BadMerchantSignature();
 ```
 
-- `pay` reverts with a plain reason string (no custom errors): `bad
-  signature length`, `malformed invoice`, `bad invoice version`,
-  `bad denom`, `wrong chain`, `wrong contract`, `invoice expired`,
-  `invoice already paid`, `value must equal invoice amount`,
-  `merchant has no registered PQ key`, `merchant key is not ML-DSA-87`,
-  `merchant key length is not 2592`,
-  `merchant key has no proof of possession`,
-  `pqcKeyStatus precompile not active`, `pqcVerify precompile not active`,
-  `invoice signature does not match`, `transfer to payee failed`,
-  `reentrancy`.
-- `invoiceHash` = `keccak256` of the canonical message bytes (see below).
+- `pay` reverts with a plain reason string (no custom errors) for the
+  non-signature failures: `bad signature length`, `malformed invoice`,
+  `bad invoice version`, `bad denom`, `wrong chain`, `wrong contract`,
+  `invoice expired`, `invoice already paid`, `value must equal invoice
+  amount`, `merchant has no registered PQ key`, `merchant key is not
+  ML-DSA-87`, `merchant key length is not 2592`, `merchant key has no
+  proof of possession`, `pqcKeyStatus precompile not active`, `pqcVerify
+  precompile not active`, `transfer to payee failed`, `reentrancy` —
+  **and with the custom error `BadMerchantSignature()` when the signature
+  does not verify** (selector `keccak256("BadMerchantSignature()")`[0:4];
+  the frontend decodes it to `"BadMerchantSignature: invoice signature
+  does not match"`).
+- `registerMerchant` reverts with `bad signature length`,
+  `merchant name must be 1-64 bytes`,
+  `merchant name must not contain | or control characters`,
+  `merchant is the zero address` / `payout is the zero address`, the key
+  checks above, and `BadMerchantSignature()` on a bad signature.
+- `verify` is signature-only: it does NOT check expiry, paid, value,
+  chain or contract. A malformed invoice reverts (same parse as `pay()`);
+  a wrong-length signature returns `valid=false`.
+- `invoiceHash` = `keccak256` of the canonical message bytes (NOT the
+  prefixed bytes).
 
 ## Invoice body (what `pay` receives as `invoice`)
 
@@ -55,36 +86,69 @@ Canonical JSON, **fixed key order**, UTF-8, no whitespace:
 
 ## Invoice message (what the merchant signs)
 
-Exact byte format — the contract rebuilds this from the parsed body and
-passes the raw bytes to `pqcVerify(pubkey, signature, message)`:
+Exact byte format — the contract rebuilds the canonical message from the
+parsed body, prefixes it, and passes the prefixed bytes to
+`pqcVerify(pubkey, signature, message)`:
 
 ```
+canonical message:
 tillmark-invoice-v1|qorechain-diana|9800|<contract>|<merchant>|<payee>|<amount>|uqor|<orderIdHash>|<expiryBlock>|<nonce>
+
+signed bytes (what the key signs — QoreX signArbitrary applies the prefix):
+qorechain-msg-v1|qorechain-diana|tillmark-invoice-v1|qorechain-diana|9800|<contract>|<merchant>|<payee>|<amount>|uqor|<orderIdHash>|<expiryBlock>|<nonce>
 ```
 
 All addresses lowercase hex; amount / expiryBlock / nonce decimal.
 Do NOT hash the message before signing — the precompile verifies the raw
-message bytes. The shared library (`packages/shared/src/message.ts`,
-`buildInvoiceMessage` / `invoiceMessageBytes`) is the single source of
-truth for this format; the contract's rebuild is byte-identical to it
-(proven by the live pays: a real merchant signature verified on chain).
+signed bytes. The shared library (`packages/shared/src/message.ts`,
+`invoiceSignedMessageBytes` / `invoiceMessageBytes`) is the single source
+of truth for this format; the contract's rebuild is byte-identical to it.
+**A signature over the raw canonical message (no prefix) does NOT verify
+on the v2 source** — it reverts with `BadMerchantSignature` (and the
+server refuses it with 422). The v1 deployed contract is the opposite:
+it verifies the raw message, so v1 fixtures cannot be used on v2 and
+vice versa.
+
+## Merchant registration (v2 source)
+
+- Signed data (before the wallet's prefix):
+  `tillmark:merchant|<name>|<payout lowercase hex>`. Name: 1–64 bytes,
+  no `|` and no control characters. Signed bytes: prefix + that data.
+- `registerMerchant(merchant, name, payout, signature)` — anyone may
+  submit (the relayer does, from a funded account); the contract checks
+  `pqcKeyStatus` + `pqcVerify` and stores the record + emits
+  `MerchantRegistered`. Re-registration overwrites the record (new
+  signature required).
+- Relayer: `POST /api/merchant/register` on the invoice server (verifies
+  the signature against the on-chain key first, then broadcasts;
+  `RELAYER_PRIVATE_KEY` in the Render env only). Manual fallback:
+  `node probes/relay-register.mjs <contract> <merchant> "<name>" <payout> <sigHex>`.
+- `verifyMerchantRegistration(...)` view pre-checks a triple before
+  submitting; `merchants(address)` reads the record.
+- The registry is naming only — `pay()` does not require membership.
 
 ## How the signer (Agent 2) calls `pay()`
 
 1. Build the body with the shared lib (`encodeInvoiceBody`), build the
-   message with `invoiceMessageBytes`.
-2. Sign the **message bytes** with the merchant's ML-DSA-87 secret
+   message with `invoiceMessageBytes`, and the **signed bytes** with
+   `invoiceSignedMessageBytes` (prefix + message).
+2. Sign the **signed bytes** with the merchant's ML-DSA-87 secret
    (`@qorechain/pqc` 0.2.3, `mldsa87.sign`). Signature must be exactly
    4627 bytes; public key 2592 bytes, algorithm id 1, PoP-proven on chain.
+   (Through QoreX, pass the canonical message as `data` to
+   `signArbitrary` — the wallet applies the prefix itself. The result is
+   the same signed bytes. **PROBE-GATED:** the live day-1 probe A has not
+   passed yet; see `docs/REDEPLOY_AND_RELAYER.md` §5.)
 3. Send `pay(invoiceBytes, signature)` with `value == amount` (wei).
    The test merchant key lives ONLY in `~/workspace/user/files/env.txt` as
    `TILLMARK_MERCHANT_MNEMONIC` (testnet only, never in a repo file).
 4. Gas: call `eth_estimateGas` first, then send with **estimate + 10%
-   headroom (≈650,000 gas)**. Measured: estimate 590,512–590,800,
+   headroom (≈650,000 gas on v1)**. Measured v1: estimate 590,512–590,800,
    receipt gasUsed 585,511–585,799. **Do NOT use a 500k limit** — the call
    runs out of gas before reaching the revert reason (observed live).
    Diana receipt `gasUsed` is floored at 50% of the gas limit, so keep
-   the limit tight.
+   the limit tight. **Re-measure on v2 after the redeploy** — the number
+   above is v1-measured.
 5. Confirm `paid(invoiceHash)` is true and read the `Paid` event for the
    receipt. A second call with the same invoice reverts
    (`invoice already paid`).
@@ -98,7 +162,12 @@ truth for this format; the contract's rebuild is byte-identical to it
 2. Read `pqcKeyStatus(merchant)` (`0x…0a02`) and show the merchant
    identity; refuse to pay unless `registered && algorithmId == 1 &&
    possessionProven && pubkey.length == 2592`.
-3. **Payer window (important, corrected finding):** on current Diana
+3. **Live signature check (v2):** `verify(invoice, signature)` via
+   `eth_call` — the green line "signature verified on chain". A
+   `valid=false` result blocks the pay locally (no gas), except in the
+   tamper lab, which broadcasts on purpose. On the v1 deployed contract
+   `verify()` does not exist, so the check reports unavailable.
+4. **Payer window (important, corrected finding):** on current Diana
    EVERY EVM sender needs a registered PQ key **and** an open EVM window
    covering the checkout contract — an account with no PQ key cannot send
    an EVM transaction at all (P0.4). Before paying, check
@@ -108,20 +177,21 @@ truth for this format; the contract's rebuild is byte-identical to it
    `allowed_targets`. Window limits: max 16 targets, max 17,280 blocks.
    Without a window the send fails at broadcast with
    `no open EVM authorisation window` and no tx hash is produced.
-4. Send `pay()` as above (value = amount, gas ≈650k). On revert, surface
+5. Send `pay()` as above (value = amount, gas ≈650k on v1). On revert, surface
    the revert reason — a swapped payee/amount reverts with
-   `invoice signature does not match`.
-5. Read receipts from the `Paid` event via `eth_getLogs` (EVM-only; the
+   `BadMerchantSignature` (v2) / `invoice signature does not match` (v1).
+6. Read receipts from the `Paid` event via `eth_getLogs` (EVM-only; the
    contract keeps all state on the EVM lane).
 
-## Live evidence (Diana)
+## Live evidence (Diana, v1 contract)
 
 - Genuine pay #1: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`
   (block 10940837, status 1, `Paid` emitted, merchant +0.01 QOR).
 - Genuine pay #2: `0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1`
   (block 10940869, status 1).
 - Swapped-payee revert: `0x3ccc3ba8f19428b944bd7ef8e728ec730055a5a5b3597f766228a4a78f39c376`
-  (status 0, reason `invoice signature does not match`).
+  (status 0, reason `invoice signature does not match` — v1 string; on v2
+  the same attack reverts with `BadMerchantSignature`).
 - Replay revert: `0x780ce4c96753f4353c9d9f557f95eb67ab4b7767358bb659fc89109129bd9f62`
   (status 0, reason `invoice already paid`).
 - Expired revert: `0x25212df77fdb4990221ed01e26ef32aea3cb4388694dbcd6ebe03fb065bf5d7d`

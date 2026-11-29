@@ -6,7 +6,18 @@ Contract: `TillmarkCheckout`, deployed on Diana at
 `0x404d346148ca754257F6c24e673afA4bd32617B9`
 (deploy tx `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`).
 Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
-Tests: `forge test` — 19/19 pass (see "Tests" below).
+
+> **v2 source note (29 Nov 2026, Part B).** The source has changed since
+> the v1 deployment: `pay()` now verifies the **prefixed** signed bytes
+> (QoreX `signArbitrary` format) and reverts with the custom error
+> `BadMerchantSignature()` on mismatch; new are `verify()` (live eth_call
+> signature check), `registerMerchant()` + the `merchants` registry, and
+> `verifyMerchantRegistration()`. The 19/19 forge figure below is the **v1**
+> count; the v2 suite adds the prefixed-signature migration guard, the
+> `verify()` views, and the registry tests in
+> `test/TillmarkCheckout.t.sol` (run `forge test` for the current count —
+> it was not re-run here; see `docs/REDEPLOY_AND_RELAYER.md`). A QCAI run
+> after the redeploy audits the v2 source, not v1.
 
 ## Where the PQC checks live
 

@@ -24,3 +24,14 @@ after `npm run build`). Deploy: `vercel.json` included; see
 - Contract API for integrators: `CONTRACT_API.md`
 - Audit notes (QCAI Stage 1 not run yet — see GAP): `docs/AUDIT.md`
 - Probes: `probes/PROBES.md`
+
+## Merchant (Part B)
+
+- Merchant page: `/merchant` — register a shop and sign invoices with
+  QoreX `signArbitrary` (Pattern A), with the CLI as the working fallback.
+  **PROBE-GATED:** the live day-1 probe of `signArbitrary` has not passed
+  yet, so the QoreX signing flows refuse honestly until it does.
+- Redeploy + relayer decisions (v2 source, v1 deployed — redeploy pending
+  with the user): `docs/REDEPLOY_AND_RELAYER.md`
+- Relayer: `POST /api/merchant/register` on the invoice server
+  (`RELAYER_PRIVATE_KEY` in the Render env only, never in the repo).
