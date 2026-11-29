@@ -111,7 +111,7 @@ test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => 
   await expect(page.locator('.tm-hero-flow__label').nth(1)).toContainText('pqcVerify');
   // Paid card names the recorded block honestly
   await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 29 Nov 2026');
-  await expect(page.getByTestId('hero-node-4')).toContainText('606,066');
+  await expect(page.getByTestId('hero-node-4')).toContainText('616,730');
 });
 
 test('dashboard shows Copy message to sign on first load', async ({ page }) => {
@@ -301,11 +301,12 @@ test('hero art: signature landscape is painted from the real signature, inside a
   // The diagram sits in a browser frame labelled with the real product URL.
   await expect(page.locator('.tm-browser__url')).toContainText('tillmark.vercel.app');
   await expect(page.getByTestId('hero-diagram')).toBeVisible();
-  // The proof strip cites the real on-chain paid receipt, not the fixture.
+  // The proof strip cites the demo invoice's own on-chain paid receipt
+  // (demo-002, paid live in test-loop-1 fix verification, docs/DEPLOY.md).
   const strip = page.getByTestId('proof-strip');
-  await expect(strip).toContainText('0xc66d');
-  await expect(strip).toContainText('10,954,820');
-  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0xc66d'));
+  await expect(strip).toContainText('0xe3e668');
+  await expect(strip).toContainText('10,964,508');
+  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0xe3e668'));
 });
 
 test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {

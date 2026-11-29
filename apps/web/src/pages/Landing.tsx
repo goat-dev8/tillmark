@@ -93,7 +93,7 @@ function Receipt() {
           <HeroDiagram />
         </div>
         <p className="tm-proofstrip" data-testid="proof-strip">
-          A paid receipt on Diana — a different invoice from the demo fixture, paid by the same merchant key: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267')} target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820 · Paid-event digest 0x942e… — not the demo digest.
+          A paid receipt on Diana — the demo invoice itself, paid live: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a')} target="_blank" rel="noreferrer">0xe3e668…</a> · block 10,964,508 · Paid-event digest 0xa6e9d4… — the demo digest.
         </p>
       </div>
       <div className="tm-wrap">
@@ -239,7 +239,7 @@ function PayerView() {
               <div><dt>Invoice</dt><dd className="tm-mono">942e…2cf0</dd></div>
             </dl>
             <span className="tm-phone__btn">Pay 0.01 QOR</span>
-            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267')} target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a')} target="_blank" rel="noreferrer">0xe3e668…</a> · block 10,964,508 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
           <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"

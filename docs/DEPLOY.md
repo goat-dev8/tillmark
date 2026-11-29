@@ -207,3 +207,80 @@ Amount per invoice: 0.01 QOR (10,000,000,000,000,000 wei). Signatures over the P
 Gas note: Diana receipt `gasUsed` is floored at 50% of the gas limit, so
 the receipt numbers above are upper bounds when the limit was loose; the
 `eth_estimateGas` figure is the tighter estimate.
+
+## Test loop 1 — fix verification (29 Nov 2026, real wallets)
+
+Fixes committed in `2513004` (T-1–T-6, P-1) and verified live below; hero
+receipt + snapshot updated in the follow-up commit. All txs below are on
+the v2 contract `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`, payer
+`0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48` (deployer, via QoreX coin-60
+account `qor1h8zf7qhme7k58y9z2h6kgaqsut3c6r2ge3svdz`), merchant/payee
+`0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`.
+
+- demo-001 paid live by the test executor (test loop 1 pass 1):
+  tx `0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e`,
+  block 10960770, status 1, Paid-event digest
+  `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e`.
+  That consumed the fixture, so it rotated to demo-002 (orderId `demo-002`,
+  orderIdHash `0xe083832d8b77443b067f8bea8bbbf1709c7f5fba71419e95fbfd0c513bf69c63`,
+  expiryBlock 12962405, nonce 1447939985, digest
+  `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635`,
+  signature 4627 bytes, `Checkout.verify` = true, `paid()` = false at issue;
+  generator: `script/gen_demo_fixture.mjs`).
+- T-2 merchant sign (live `/merchant` via QoreX): QoreX returns a hybrid
+  object — the top-level `signature` is the 64-byte classical half; the fix
+  takes `pq.signature` (base64 → 4,627 bytes). Register-shop signature for
+  `tillmark:merchant|FixProbe|0xb9c49f…`: 4,627 bytes, sha256
+  `dd25c79a07bd035ff154ba80661ddd07d954c4e19e88d9f86e04b494782ab4b7`,
+  `pqcVerify` = valid on the prefixed message. Deployer key PoP = false, so
+  `Checkout.verify` still returns valid = false for the deployer as
+  merchant — `pqcVerify` is the acceptance, stated honestly on the page.
+  Invoice sign (order FIX-001) reached the post-sign branch with no 64-byte
+  error.
+- T-4 demo-002 live, all three legs:
+  - Tamper on the UNPAID fixture: tx
+    `0x290fd036d5000854e7681eb076f69f66138f44a49b38e192fa7fe3d13412c7f5`,
+    block 10964471, status 0, gasUsed 589108 — reverted
+    `BadMerchantSignature: invoice signature does not match`. No funds moved.
+  - Genuine pay: tx
+    `0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`,
+    block 10964508, status 1, gasUsed 616730. Paid event emitted for digest
+    `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635`,
+    merchant `0x205e…826f`, payer `0xB9c4…0D48`; `paid()` = true after.
+  - Tamper on the NOW-PAID fixture: tx
+    `0xa5770b4515b5d1b2669477743cf43438d6b6525a7d0c97532707167700161b16`,
+    block 10964547, status 0, gasUsed 589108 — STILL reverts
+    `BadMerchantSignature`, not "already paid". This proves `pay()` checks
+    `paid[]` for the submitted body, and the tampered body has a different
+    digest — so no demo-003 rotation was needed. `paid()` stays true.
+- T-3: fresh load of `/pay/demo` before the pay showed "Paid on chain: no —
+  paid() is false" + Status Unpaid; after the pay, reload shows "Paid on
+  chain: yes — paid() is true for this invoice digest, so it cannot be paid
+  again" + Status Paid + Pay button disabled ("Already paid on chain").
+- T-5: `/judges` at 390px in real Chrome: `documentElement.scrollWidth`
+  375, `body.scrollWidth` 375 (≤ 390). No clipping.
+- T-1: MetaMask STILL flags `tillmark.vercel.app` "Malicious — flagged as
+  unsafe" on a fresh connect (screenshot
+  `~/workspace/chrome-machine/demos/testloop1/fix-mm2-flag.png`); the
+  connect alert offers no "Report an issue" link. The pre-connect honest
+  note renders on `/pay/demo` when disconnected. Full audit + filing steps:
+  `docs/METAMASK_FLAG.md`. The support ticket itself is NOT filed — it needs
+  the site owner in MetaMask's support chat.
+- P-1: `/merchant` banner reads LIVE (day-1 probe A, 29 Nov 2026).
+
+Rig notes for the next live run (learned the hard way, 29 Nov 2026):
+- The proxy bridge `scripts/proxy.js` dies after ~1–2h (page RPC preflight
+  then throws before any wallet call — silent no-broadcast). Restart it by
+  PID and re-check `curl -x http://127.0.0.1:8888 https://tillmark.vercel.app/`
+  returns 200 before any live run.
+- QoreX sends need THREE things at once: the coin-60 account ACTIVE
+  ("Your accounts" → "Use Ethereum account"), the network on Diana testnet
+  (Developer mode → "Switch to testnet (diana)"), and the wallet unlocked
+  (it locks after ~1 min idle). A 4100 refusal names the missing one:
+  coin-118 active → "only accounts imported from MetaMask (coin type 60)
+  can send"; wrong network → the wrong-network message. QoreX takes one
+  request at a time — wait for the connected state before firing a send,
+  or the send dies with "a request from this site is already waiting".
+- `:9226` is shared with other agents (a rekey-app tab was open throughout);
+  their pending QoreX prompts and transactions interleave with Tillmark's
+  (payer nonces 111/113/115/117 in this run were theirs).

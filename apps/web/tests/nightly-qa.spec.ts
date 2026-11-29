@@ -82,7 +82,8 @@ test('T-5 desktop: /check is filled with real verification content', async ({ pa
   await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'How verification works' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Receipts on chain right now' })).toBeVisible();
-  await expect(page.locator('.tm-list a')).toHaveCount(4);
+  // 7 live receipts: 3 demo-002 (pay + 2 tamper reverts) + 4 older v2 entries.
+  await expect(page.locator('.tm-list a')).toHaveCount(7);
   const h = await page.evaluate(() => Math.round(document.querySelector('.tm-page')!.getBoundingClientRect().height));
   expect(h).toBeGreaterThan(800);
 });
