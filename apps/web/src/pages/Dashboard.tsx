@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { StartHere, type StartState } from '../components/StartHere';
 import { FastPath } from '../components/FastPath';
-import { WalletConnect } from '../components/WalletConnect';
+import { WalletConnect, useWallet } from '../components/WalletConnect';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
-import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
+import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, randomInvoiceNonce, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
 import { DEMO_INVOICE, DEMO_MESSAGE } from '../lib/chain';
 
 const FormSchema = z.object({
@@ -42,17 +42,33 @@ function loadSaved(): Saved[] {
 }
 
 /** Pay link for a canonical body: QR payload (body + digest), the same
- *  link the QR carries. No invoice server is configured yet
- *  (VITE_API_BASE unset), so the link opens as an unsigned invoice until
- *  the merchant publishes a signature — but the link itself is canonical
- *  and pays once signed. */
+ *  link the QR carries. The link opens as an unsigned invoice until the
+ *  merchant publishes a signature — the invoice server is configured
+ *  by default (apiBase), so signing + publishing from /merchant gives
+ *  a working pay link; until signed, the link pays nothing. */
 function payLinkFor(body: CanonicalInvoiceBody): string {
   const digest = canonicalInvoiceDigest(body);
   return encodePayLink(buildQrPayload({ id: digest.slice(2, 18), url: `${location.origin}/pay/${digest.slice(2, 18)}`, digest, body }));
 }
 
 export function Dashboard() {
+  const wallet = useWallet();
   const [form, setForm] = useState({ merchant: DEMO_INVOICE.merchant, payee: DEMO_INVOICE.payee, amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
+  // D18: the form used to ship pre-filled with the DEMO merchant/payee, so
+  // a merchant who pressed "Create invoice body" without editing created
+  // an invoice paying the demo merchant. Fill from the connected wallet
+  // instead — merchant is the signing account (QoreX signer when present),
+  // payee is the connected EVM account — but only while the fields still
+  // hold the demo defaults, so a merchant's own edits are never clobbered.
+  useEffect(() => {
+    if (!wallet.address) return;
+    const signer = wallet.signer?.evmAddress ?? wallet.address;
+    setForm((f) => ({
+      ...f,
+      merchant: f.merchant === DEMO_INVOICE.merchant ? signer.toLowerCase() : f.merchant,
+      payee: f.payee === DEMO_INVOICE.payee ? wallet.address!.toLowerCase() : f.payee,
+    }));
+  }, [wallet.address, wallet.signer]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [current, setCurrent] = useState<CanonicalInvoiceBody | null>(null);
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
@@ -98,7 +114,7 @@ export function Dashboard() {
       orderId: f.orderId,
       orderIdHash: canonicalOrderIdHash(f.orderId),
       expiryBlock: (blockNow ?? RECORDED_BLOCK) + f.expiryBlocks,
-      nonce: String(Date.now() % 100000),
+      nonce: randomInvoiceNonce(),
     });
     setCurrent(body);
     const next = [{ body, createdAt: new Date().toISOString() }, ...saved].slice(0, 20);
@@ -113,7 +129,7 @@ export function Dashboard() {
   return (
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
-      <p className="tm-lead">Create the invoice body here. Signing happens in your own signer (CLI or companion) — this page never asks for a secret. There is no key input field anywhere in this app, by design.</p>
+      <p className="tm-lead">Create the invoice body here. Signing happens in your own signer — this page never asks for a secret.</p>
       <WalletConnect variant="full" />
       <FastPath />
       <div className="tm-dash-status" data-testid="dash-status" role="status">
@@ -123,7 +139,7 @@ export function Dashboard() {
         <div><span>Demo invoice</span><strong>Signed</strong><p><Link to="/pay/demo">Open the signed demo →</Link></p></div>
       </div>
       {!CONTRACT_DEPLOYED && (
-        <p className="tm-notice" role="status">Checkout contract not deployed yet — invoices below are bodies waiting for Agent 1's deployment. The demo invoice is fully signed with the fixture key and works end to end as a demo.</p>
+        <p className="tm-notice" role="status">Checkout contract not deployed yet — invoices below are unsigned bodies for now. The demo invoice is fully signed with the live test merchant's key and works end to end as a demo.</p>
       )}
       <StartHere state={startState} />
       <div className="tm-dash__grid">
@@ -144,18 +160,18 @@ export function Dashboard() {
               <p className="tm-mono tm-break" title={payUrl}>{payUrl.length > 48 ? `${payUrl.slice(0, 48)}…` : payUrl}</p>
               <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(payUrl); setCopied(true); }}>{copied ? 'Copied' : 'Copy pay link'}</button>{' '}
                 <button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(message); setCopiedMsg(true); }}>{copiedMsg ? 'Copied' : 'Copy message to sign'}</button></p>
-              <p className="tm-form__note">Canonical invoice — orderIdHash is keccak256(orderId), the same check the checkout contract runs before paying. Until it is signed, /pay shows it as unsigned; once signed, this link pays.</p>
+              <p className="tm-form__note">orderIdHash is keccak256(orderId) — the check the checkout contract runs before paying. Until signed, /pay shows it as unsigned; once signed, this link pays.</p>
               <details>
                 <summary>Canonical message to sign</summary>
                 <pre className="tm-mono tm-raw">{message}</pre>
-                <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The QR never carries the signature.</p>
+                <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. Or sign and publish it in QoreX on the <Link to="/merchant">merchant page</Link> — it signs with the connected wallet and publishes to the invoice server, giving you a working pay link.</p>
               </details>
               <InvoiceReceipt body={toLegacyBody(current)} status="Unpaid" />
             </div>
           ) : (
             <div data-testid="demo-invoice-panel">
-              <p className="tm-dash__demo-title"><strong>Signed demo invoice</strong> <Tag kind="RECORDED" title="Signed 29 Nov 2026 with the demo fixture key" /></p>
-              <p className="tm-form__note">The demo is already signed — copy its message and verify it on /check, or open it to pay. Create your own invoice on the left when you are ready.</p>
+              <p className="tm-dash__demo-title"><strong>Signed demo invoice</strong> <Tag kind="RECORDED" title="Signed 29 Nov 2026 with the live test merchant's key" /></p>
+              <p className="tm-form__note">Already signed — verify it on /check, or open it to pay.</p>
               <QrCode value={demoPayUrl} scale={2} />
               <p className="tm-pay__qr-cap">Scan to open the signed demo invoice.</p>
               <p className="tm-mono tm-break" title={demoPayUrl}>{demoPayUrl.length > 48 ? `${demoPayUrl.slice(0, 48)}…` : demoPayUrl}</p>
@@ -164,10 +180,10 @@ export function Dashboard() {
               <details>
                 <summary>Canonical message to sign</summary>
                 <pre className="tm-mono tm-raw">{DEMO_MESSAGE}</pre>
-                <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The QR never carries the signature.</p>
+                <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The demo is already signed — to sign your own invoices in the browser instead, use the <Link to="/merchant">merchant page</Link>, which signs with QoreX and publishes to the invoice server.</p>
               </details>
               <InvoiceReceipt body={DEMO_INVOICE} status="Signed" />
-              <p className="tm-form__note">Demo expiry is block {DEMO_INVOICE.expiryBlock.toLocaleString()} — the fixture was signed 29 Nov 2026 with a long expiry (≈2,000,000 blocks) so the demo never goes stale. Invoices you create default to 500 blocks from now.</p>
+              <p className="tm-form__note">Demo expiry is block {DEMO_INVOICE.expiryBlock.toLocaleString()} — signed 29 Nov 2026 with a long expiry. Invoices you create default to 500 blocks.</p>
             </div>
           )}
         </div>

@@ -161,7 +161,7 @@ test('dashboard creates a canonical invoice that opens as a payable QR link', as
   await expect(page.getByTestId('pay-page')).toBeVisible();
   await expect(page.getByTestId('pay-page')).not.toContainText('legacy pay link');
   await expect(page.getByTestId('pay-page')).toContainText('recomputed from the received body');
-  await expect(page.getByTestId('pay-page')).toContainText('Signature: not found for this invoice');
+  await expect(page.getByTestId('pay-page')).toContainText('Not found for this invoice');
   // The receipt shows the keccak256(orderId) hash for ORDER-1042.
   await expect(page.getByTestId('pay-page')).toContainText('0x5218b4');
 });

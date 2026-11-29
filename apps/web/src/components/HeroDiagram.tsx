@@ -86,7 +86,7 @@ export function HeroDiagram() {
           <dl className="tm-hero-mini">
             <div><dt>Payee</dt><dd className="tm-mono">{shortAddr(DEMO_CANONICAL.payee)}</dd></div>
             <div><dt>Amount</dt><dd>{fromWei(BigInt(DEMO_CANONICAL.amount))} QOR</dd></div>
-            <div><dt>Order</dt><dd className="tm-mono">{shortHash(`0x${DEMO_CANONICAL.orderIdHash}`)}</dd></div>
+            <div><dt>Order</dt><dd className="tm-mono">{shortHash(DEMO_CANONICAL.orderIdHash)}</dd></div>
           </dl>
           <QrCode value={demoUrl} scale={2} />
           <p className="tm-hero-qr-cap">Scan to open the demo invoice</p>

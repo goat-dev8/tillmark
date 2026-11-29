@@ -1,5 +1,43 @@
 import { animate, motion, useInView, useReducedMotion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+export type FactChipTone = 'live' | 'recorded' | 'ok' | 'bad' | 'warn' | 'muted';
+export type FactRowDef = {
+  label: string;
+  value: ReactNode;
+  chip?: { text: string; tone: FactChipTone } | null;
+  testId?: string;
+};
+
+/**
+ * FactList — the one structured-facts card used by every /app page.
+ * Label → value → status chip in a fixed right column. The chip never
+ * sits inside a sentence, and the value wraps inside its own column, so
+ * no word, dot or badge can strand on a line of its own.
+ */
+export function FactList({ title, rows }: { title?: string; rows: FactRowDef[] }) {
+  return (
+    <section className="tm-facts" aria-label={title ?? 'Details'}>
+      {title ? <h2 className="tm-facts__title">{title}</h2> : null}
+      <dl className="tm-facts__rows">
+        {rows.map((r) => (
+          <div key={r.label} className="tm-facts__row" data-testid={r.testId}>
+            <dt className="tm-facts__label">{r.label}</dt>
+            <dd className="tm-facts__value">{r.value}</dd>
+            <dd className="tm-facts__chip">
+              {r.chip ? (
+                <span className={`tm-tag tm-tag--${r.chip.tone}`}>
+                  {r.chip.tone === 'live' && <i className="tm-dot" aria-hidden />}
+                  {r.chip.text}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 export function Tag({ kind, title }: { kind: 'LIVE' | 'RECORDED' | 'ILLUSTRATION' | 'SNAPSHOT'; title?: string }) {
   return (

@@ -364,12 +364,12 @@ export function BrowserWalletPanel() {
           {wallet.payerCase === 'window-needed' && (
             <p className="tm-notice" role="alert">
               This account holds a registered PQ key, so it cannot pay with a plain transaction — the chain needs an open EVM window for it.
-              Import this seed into QoreX and pay from there instead.
+              Pay from QoreX instead — connect QoreX here and pay with any funded account whose key is already registered.
             </p>
           )}
           {wallet.balanceWei !== null && wallet.balanceWei === 0n && (
             <p className="tm-notice" role="alert">
-              This address holds no testnet QOR yet — fund it from the QoreChain testnet dashboard faucet before you can pay.
+              This address holds no testnet QOR yet — the testnet dashboard faucet needs an email sign-in, and there is no in-app faucet. Ask the merchant (or anyone holding testnet QOR) to send a little QOR here before you can pay.
             </p>
           )}
           <div className="tm-wallet__row">

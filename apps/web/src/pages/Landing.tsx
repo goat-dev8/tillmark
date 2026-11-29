@@ -135,7 +135,7 @@ function Receipt() {
               <p>message rebuilt from invoice body… ok</p>
               <p>pqcKeyStatus(merchant)… possessionProven: true</p>
               <p>pqcVerify(pubkey, sig, message)… <b className="tm-terminal__bad">false</b></p>
-              <p className="tm-terminal__bad">revert: invoice signature does not match payee</p>
+              <p className="tm-terminal__bad">revert: BadMerchantSignature()</p>
               <p>transfer: never reached · paid: 0</p>
               <p className="tm-terminal__note">Demo pre-flight log — the same refusal a live call returns. <Tag kind="ILLUSTRATION" title="Pre-flight check output, not a mined transaction" /></p>
             </div>
@@ -178,7 +178,7 @@ function CheckoutFlow() {
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2 tm-h2--light" text="From scan to receipt in four moves." />
         <p className="tm-lead tm-lead--light">No wallet needed to follow it. Each move leaves something you can read back.</p>
-        <p className="tm-lead tm-lead--light">With a wallet it takes one minute: connect QoreX → sign one free proof → pay or verify. <Link to="/judges">The sixty-second path →</Link></p>
+        <p className="tm-lead tm-lead--light">With a funded wallet whose key is already registered, it takes about a minute: connect QoreX → sign one free proof → pay or verify. A brand-new wallet first needs its key registered (QoreX does that on its first send) and funds. <Link to="/judges">The sixty-second path →</Link></p>
         <ol className="tm-flow__tickets">
           {FLOW.map((s, i) => (
             <motion.li key={s.title} className="tm-flow__ticket"
@@ -212,7 +212,7 @@ function ProofWall() {
           <Link key={h} to="/check" className="tm-proof__chip tm-mono" title="Open the verifier">{shortHash(`0x${h}`)} · sig bytes {i * 32}–{(i + 1) * 32}</Link>
         ))}
       </div>
-      <p className="tm-wrap tm-proof__note">Signature fixture:{' '}<span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> <Tag kind="RECORDED" title="Generated 29 Nov 2026 with Node 24 crypto, ML-DSA-87" /> · 1 keypair, 1 signature, verified in Node before commit.</p>
+      <p className="tm-wrap tm-proof__note">Signature fixture:{' '}<span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> <Tag kind="RECORDED" title="Generated 29 Nov 2026 with Node 24 crypto, ML-DSA-87, with the live test merchant's key" /> · signed with the live test merchant's ML-DSA-87 key — the same key registered on chain (its public key matches the on-chain key byte for byte) · 1 keypair, 1 signature, verified in Node before commit.</p>
     </section>
   );
 }
@@ -226,7 +226,7 @@ function PayerView() {
     <section className="tm-payer" id="payer">
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2" text="What the payer sees before paying." />
-        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms. The phones below show the genuine pay by the live test merchant on Diana (0.01 QOR, tx 0xc66d…, block 10,954,820) — a different invoice from the demo fixture above, signed by the same merchant key.</p>
+        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and refuses a normal payment. The demo below lets you broadcast the swapped invoice on purpose, so you can watch the chain refuse it with BadMerchantSignature — that broadcast still costs gas. The phones below show the genuine pay by the live test merchant on Diana (0.01 QOR, tx 0xc66d…, block 10,954,820) — a different invoice from the demo fixture above, signed by the same merchant key.</p>
         <div className="tm-payer__pair">
           <motion.div className="tm-phone" data-testid="phone-genuine"
             initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -243,7 +243,7 @@ function PayerView() {
               <div><dt>Invoice</dt><dd className="tm-mono">942e…2cf0</dd></div>
             </dl>
             <span className="tm-phone__btn">Pay 0.01 QOR</span>
-            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a')} target="_blank" rel="noreferrer">0xe3e668…</a> · block 10,964,508 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267')} target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
           <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"
@@ -261,7 +261,7 @@ function PayerView() {
               <div><dt>Invoice</dt><dd className="tm-mono">942e…2cf0</dd></div>
             </dl>
             <span className="tm-phone__btn tm-phone__btn--off">Pay — disabled</span>
-            <p className="tm-phone__foot">Refused on screen · on-chain proof: tx <a className="tm-mono" href={explorerTx('0x7df77df3e1102812471a8c961359b4cf1a69a7e29e550cb9091c43e8fafd8fe2')} target="_blank" rel="noreferrer">0x7df7…</a> reverted · block 10,947,273 · paid: 0</p>
+            <p className="tm-phone__foot">Refused on screen · on-chain proof: tx <a className="tm-mono" href={explorerTx('0xa5770b4515b5d1b2669477743cf43438d6b6525a7d0c97532707167700161b16')} target="_blank" rel="noreferrer">0xa577…</a> reverted · block 10,964,547 · paid: 0</p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
         </div>

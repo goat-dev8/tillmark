@@ -5,7 +5,7 @@ import { QrCode } from '../components/QrCode';
 import { useReview } from '../components/SignReviewHost';
 import { useBrowserWallet } from '../components/BrowserWallet';
 import { WalletConnect, useWallet } from '../components/WalletConnect';
-import { Tag } from '../components/bits';
+import { FactList } from '../components/bits';
 import {
   CONTRACT_DEPLOYED,
   DEMO_CANONICAL,
@@ -313,12 +313,12 @@ export function PayPage() {
       // from the plan's payer caveat. A PQ-registered account cannot pay
       // plain — it needs an EVM window, which this wallet cannot open.
       if (browserWallet.payerCase === 'window-needed') {
-        setResult({ kind: 'refused', text: 'Not sent: this browser wallet account holds a registered PQ key, so it cannot pay with a plain transaction. Import its seed into QoreX and pay from there.' });
+        setResult({ kind: 'refused', text: 'Not sent: this browser wallet account holds a registered PQ key, so it cannot pay with a plain transaction. Pay from QoreX instead — connect QoreX here and pay with any funded account whose key is already registered.' });
         return;
       }
       const balance = await fetchBalance(browserWallet.addresses.evmAddress);
       if (balance !== null && balance < BigInt(shownBody.amount)) {
-        setResult({ kind: 'refused', text: `Not sent: your browser wallet holds ${fromWei(balance)} QOR — this invoice needs ${fromWei(BigInt(shownBody.amount))} QOR plus gas. Fund it first (testnet dashboard faucet), then pay.` });
+        setResult({ kind: 'refused', text: `Not sent: your browser wallet holds ${fromWei(balance)} QOR — this invoice needs ${fromWei(BigInt(shownBody.amount))} QOR plus gas. Fund it first — the testnet dashboard faucet needs an email sign-in, and there is no in-app faucet. Ask the merchant (or anyone holding testnet QOR) to send a little QOR to this address first, then pay.` });
         return;
       }
       provider = browserWallet.provider;
@@ -433,26 +433,113 @@ export function PayPage() {
     : encodePayLink(source.qr);
   // The receipt shows the live chain state, not the last attempt: a paid
   // invoice reads Paid on a fresh load, before anyone presses Pay.
+  // D25: "Refused" means a transaction was mined and reverted. A preflight
+  // refusal — no signature, bad key, expired, already paid — broadcasts
+  // nothing and spends no gas, so it reads "Not sent" instead.
   const receiptStatus = result?.kind === 'paid' || paidOnChain === true
     ? 'Paid'
-    : result?.kind === 'refused' ? 'Refused' : 'Unpaid';
+    : result?.kind === 'refused'
+      ? (result.txHash ? 'Refused' : 'Not sent')
+      : 'Unpaid';
   // A paid invoice cannot be paid again — except the tampered view, whose
   // digest is different and whose revert is the demo.
   const payDisabled = busy || (paidOnChain === true && !tampered);
   return (
     <div className="tm-page" data-testid="pay-page">
       <h1>Pay this invoice</h1>
-      <p className="tm-lead">Read everything below before you pay. If any line is wrong, do not pay.</p>
+      <p className="tm-lead">Check every row before you pay. If any row is wrong, do not pay.</p>
       <div className="tm-pay__grid">
         <div>
           <InvoiceReceipt body={displayBody} status={receiptStatus} />
-          {source.kind === 'demo' && <p className="tm-pay__demo-note">Demo fixture: merchant and payee are the same address — this is a self-pay test invoice, so anyone can try the flow without a second account. A real invoice pays a different address.</p>}
-          <p>Digest: <span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body and matched against the QR before any payment. <Tag kind="RECORDED" title="Digest of the recorded demo invoice" /></p>
-          <p className="tm-pay__keyline" data-testid="paid-state">Paid on chain: {paidOnChain === null ? <>reading paid() from the chain…</> : paidOnChain ? <>yes — paid() is true for this invoice digest, so it cannot be paid again <Tag kind="LIVE" /></> : <>no — paid() is false for this invoice digest <Tag kind="LIVE" /></>}.</p>
-          <p className="tm-pay__keyline">Merchant key: {keyStatus.pending ? <>loading from the chain…</> : keyStatus.error ? <>could not be read from the chain — {keyStatus.error}. The pay stays blocked until the chain answers. <Tag kind="RECORDED" /></> : keyGood ? <>registered · ML-DSA-87 · PoP-proven <Tag kind="LIVE" /></> : <>{keyProblem} <Tag kind="RECORDED" /></>}.</p>
-          <p className="tm-pay__keyline">Merchant shop: {merchantRecord === null ? <>loading from the chain…</> : merchantRecord.state === 'found' ? <>{`“${merchantRecord.name}”`} — registered on chain, payout {shortAddr(merchantRecord.payout!)} <Tag kind="LIVE" /></> : merchantRecord.state === 'not-registered' ? <>not in the Tillmark merchant registry (naming only — the invoice still verifies by key) <Tag kind="RECORDED" /></> : <>registry read unavailable — {merchantRecord.note} <Tag kind="RECORDED" /></>}.</p>
-          <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="RECORDED" title="Signature bytes fetched for this invoice" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
-          <p className="tm-pay__keyline">On-chain check: {sigState !== 'ready' ? <>waiting for the signature…</> : verifyState === null ? <>checking the signature on chain…</> : verifyState.state === 'verified' ? <>signature verified on chain — Checkout.verify returned valid=true <Tag kind="LIVE" /></> : verifyState.state === 'invalid' ? <>signature does NOT verify on chain (Checkout.verify returned valid=false) — do not pay; pay() would revert with BadMerchantSignature <Tag kind="RECORDED" /></> : <>on-chain verification unavailable — {verifyState.note} <Tag kind="RECORDED" /></>}.</p>
+          {source.kind === 'demo' && <p className="tm-pay__demo-note">Demo fixture: merchant and payee are the same address — a self-pay test invoice. A real invoice pays a different address.</p>}
+          <FactList
+            title="Verification"
+            rows={[
+              {
+                label: 'Digest',
+                value: (<><span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body, matched to the QR.</>),
+                chip: { text: 'Matched', tone: 'ok' },
+              },
+              {
+                label: 'Paid on chain',
+                testId: 'paid-state',
+                value: paidOnChain === null
+                  ? 'Reading paid() from the chain…'
+                  : paidOnChain
+                    ? 'Yes — paid() is true for this invoice digest, so it cannot be paid again.'
+                    : 'No — paid() is false for this invoice digest.',
+                chip: paidOnChain === null
+                  ? { text: 'Checking', tone: 'muted' }
+                  : paidOnChain
+                    ? { text: 'Paid', tone: 'ok' }
+                    : { text: 'Unpaid', tone: 'muted' },
+              },
+              {
+                label: 'Merchant key',
+                value: keyStatus.pending
+                  ? 'Loading from the chain…'
+                  : keyStatus.error
+                    ? `Could not be read from the chain — ${keyStatus.error}. Pay stays blocked until the chain answers.`
+                    : keyGood
+                      ? 'Registered · ML-DSA-87 · PoP-proven.'
+                      : `${keyProblem}.`,
+                chip: keyStatus.pending
+                  ? { text: 'Checking', tone: 'muted' }
+                  : keyGood
+                    ? { text: 'Live', tone: 'live' }
+                    : { text: 'Failed', tone: 'bad' },
+              },
+              {
+                label: 'Merchant shop',
+                value: merchantRecord === null
+                  ? 'Loading from the chain…'
+                  : merchantRecord.state === 'found'
+                    ? <>“{merchantRecord.name}” — payout <span className="tm-mono">{shortAddr(merchantRecord.payout!)}</span></>
+                    : merchantRecord.state === 'not-registered'
+                      ? 'Not in the merchant registry. Naming only — the invoice still verifies by key.'
+                      : `Registry read unavailable — ${merchantRecord.note}`,
+                chip: merchantRecord === null
+                  ? { text: 'Checking', tone: 'muted' }
+                  : merchantRecord.state === 'found'
+                    ? { text: 'Live', tone: 'live' }
+                    : merchantRecord.state === 'not-registered'
+                      ? { text: 'Not registered', tone: 'muted' }
+                      : { text: 'Unavailable', tone: 'warn' },
+              },
+              {
+                label: 'Signature',
+                value: sigState === 'ready'
+                  ? 'Fetched · 4,627 bytes.'
+                  : sigState === 'missing'
+                    ? 'Not found for this invoice.'
+                    : 'Loading…',
+                chip: sigState === 'ready'
+                  ? { text: 'Fetched', tone: 'recorded' }
+                  : sigState === 'missing'
+                    ? { text: 'Missing', tone: 'bad' }
+                    : { text: 'Checking', tone: 'muted' },
+              },
+              {
+                label: 'On-chain check',
+                value: sigState !== 'ready'
+                  ? 'Waiting for the signature…'
+                  : verifyState === null
+                    ? 'Checking the signature on chain…'
+                    : verifyState.state === 'verified'
+                      ? 'Signature verified on chain — Checkout.verify returned valid=true.'
+                      : verifyState.state === 'invalid'
+                        ? 'Signature does NOT verify on chain (valid=false) — do not pay; pay() would revert with BadMerchantSignature.'
+                        : `On-chain verification unavailable — ${verifyState.note}`,
+                chip: sigState !== 'ready' || verifyState === null
+                  ? { text: 'Checking', tone: 'muted' }
+                  : verifyState.state === 'verified'
+                    ? { text: 'Verified', tone: 'ok' }
+                    : verifyState.state === 'invalid'
+                      ? { text: 'Failed', tone: 'bad' }
+                      : { text: 'Unavailable', tone: 'warn' },
+              },
+            ]}
+          />
           {expired && <p className="tm-notice" role="alert">This invoice expired at block {body!.expiryBlock} (chain is at {blockNow}).</p>}
           {result && (
             <p className={`tm-notice ${result.kind === 'refused' ? 'tm-notice--bad' : ''}`} role="alert">
@@ -464,7 +551,7 @@ export function PayPage() {
           )}
           {lastBroadcast && (
             <p className="tm-notice" data-testid="last-broadcast">
-              Last broadcast from this browser{lastBroadcast.tampered ? ' (tampered attempt)' : ''}: {lastBroadcast.status === 'pending' ? <>sent — waiting for a receipt…</> : lastBroadcast.status === 'paid' ? <>paid on chain</> : lastBroadcast.status === 'reverted' ? <>reverted on chain{lastBroadcast.revertReason ? ` — ${lastBroadcast.revertReason}` : ''}</> : <>sent — no receipt arrived within 3 minutes</>}{lastBroadcast.blockNumber !== null && <> (block {lastBroadcast.blockNumber})</>}. Tx: <a className="tm-mono tm-break" href={explorerTx(lastBroadcast.txHash)} target="_blank" rel="noreferrer">{lastBroadcast.txHash}</a> <span className="tm-form__note">Saved in this browser, so the hash is still here if you reload.</span>
+              Last broadcast from this browser{lastBroadcast.tampered ? ' (tampered attempt)' : ''}: {lastBroadcast.status === 'pending' ? <>sent — waiting for a receipt…</> : lastBroadcast.status === 'paid' ? <>paid on chain</> : lastBroadcast.status === 'reverted' ? <>reverted on chain{lastBroadcast.revertReason ? ` — ${lastBroadcast.revertReason}` : ''}</> : <>sent — no receipt arrived within 3 minutes</>}{lastBroadcast.blockNumber !== null && <> (block {lastBroadcast.blockNumber})</>}. Tx: <a className="tm-mono tm-break" href={explorerTx(lastBroadcast.txHash)} target="_blank" rel="noreferrer">{lastBroadcast.txHash}</a>
             </p>
           )}
           {walletError && <p className="tm-notice" role="alert">{walletError}</p>}
@@ -485,7 +572,7 @@ export function PayPage() {
             >
               <span>{tampered ? 'DEMO: restore real payee' : 'DEMO malware: swap the payee'}</span>
             </button>
-            <p className="tm-pay__demo-note">DEMO button — it rewrites the payee in this page only. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature — the contract's custom error for a signature that does not verify over the prefixed signed bytes); the failing tx hash is shown on this page as soon as the wallet broadcasts it — full hash, with an explorer link — and it stays visible here if you reload. The swapped address is shown in the receipt above.</p>
+            <p className="tm-pay__demo-note">Demo only: rewrites the payee on this page. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature). The failing tx hash is shown here, full hash with an explorer link.</p>
           </div>
         </div>
       </div>

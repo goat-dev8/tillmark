@@ -162,6 +162,23 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .tm-kv > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; border-bottom: 1px dashed rgba(27, 24, 21, 0.25); padding-bottom: 8px; }
 .tm-kv dt { color: var(--tm-muted); font-size: 14px; }
 .tm-kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* structured facts — one card, one system, every /app page.
+ * Label → value → status chip in a fixed right column. The chip column
+ * is fixed-width so chips line up; the value column is minmax(0, 1fr)
+ * so long hashes/URLs wrap inside it instead of widening the card. */
+.tm-facts { background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 16px; padding: 6px 20px; margin: 24px 0; }
+.tm-facts__title { font-size: 1.05rem; margin: 14px 0 2px; }
+.tm-facts__rows { display: grid; margin: 0; }
+.tm-facts__row { display: grid; grid-template-columns: 148px minmax(0, 1fr) 96px; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px dashed rgba(27, 24, 21, 0.25); }
+.tm-facts__row:last-child { border-bottom: none; }
+.tm-facts__label { color: var(--tm-muted); font-size: 14px; font-weight: 600; padding-top: 2px; }
+.tm-facts__value { margin: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; min-width: 0; }
+.tm-facts__chip { margin: 0; display: flex; justify-content: flex-end; }
+.tm-tag--ok { background: var(--tm-till); color: #fff; border-color: var(--tm-till); }
+.tm-tag--bad { background: var(--tm-stamp); color: #fff; border-color: var(--tm-stamp); }
+.tm-tag--warn { background: #FFF3D6; color: #6d5600; border-color: #8A6D00; }
+.tm-tag--muted { background: transparent; color: var(--tm-muted); border-color: var(--tm-muted); }
 .tm-raw { background: var(--tm-stage); color: #D8F3E3; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 
@@ -334,6 +351,11 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-app__tabs a { flex: 1; text-align: center; color: var(--tm-surface); text-decoration: none; padding: 14px 4px; min-height: 48px; font-size: 14px; }
   .tm-app__tabs a[aria-current="page"] { background: var(--tm-till); }
   .tm-kv > div { grid-template-columns: 96px 1fr; }
+  .tm-facts { padding: 2px 14px; }
+  .tm-facts__row { grid-template-columns: 104px minmax(0, 1fr) 84px; gap: 8px; }
+  .tm-facts__label { font-size: 13px; }
+  .tm-facts__value { font-size: 14px; }
+  .tm-facts__chip .tm-tag { font-size: 10px; padding: 2px 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
