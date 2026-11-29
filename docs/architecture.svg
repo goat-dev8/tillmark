@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-label="Tillmark architecture: off-chain invoice server and payer wallet, on-chain TillmarkCheckout with PQC precompiles, indexer feeding the public check page">
+  <defs>
+    <style>
+      .paper { fill: #FFFDF6; stroke: #1B1815; stroke-width: 2; }
+      .ink { fill: #1B1815; font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+      .mono { fill: #1B1815; font-family: "IBM Plex Mono", ui-monospace, monospace; }
+      .muted { fill: #5A5347; font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+      .green { fill: #0B6B4B; }
+      .red { fill: #B3261E; }
+      .arrow { stroke: #0B6B4B; stroke-width: 2.5; fill: none; marker-end: url(#ah); }
+      .arrowd { stroke: #1B1815; stroke-width: 2; stroke-dasharray: 5 4; fill: none; marker-end: url(#ahb); }
+    </style>
+    <marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#0B6B4B"/></marker>
+    <marker id="ahb" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#1B1815"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="640" fill="#F7F3E9"/>
+  <text x="40" y="50" font-size="30" font-weight="900" class="ink">Architecture — what runs where</text>
+  <text x="40" y="78" font-size="15" class="muted">Nothing off chain can redirect a payment. The server can only withhold an invoice, never forge one.</text>
+
+  <!-- OFF-CHAIN -->
+  <rect x="40" y="110" width="520" height="300" rx="10" fill="none" stroke="#1B1815" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <text x="60" y="140" font-size="13" font-weight="700" letter-spacing="2" class="muted">OFF CHAIN — CAN WITHHOLD, CANNOT FORGE</text>
+
+  <rect x="60" y="160" width="230" height="110" rx="8" class="paper"/>
+  <text x="76" y="190" font-size="16" font-weight="800" class="ink">Merchant</text>
+  <text x="76" y="214" font-size="13" class="muted">QoreX signArbitrary</text>
+  <text x="76" y="234" font-size="13" class="muted">ML-DSA-87 key, PoP-proven</text>
+  <text x="76" y="254" font-size="13" class="mono">qor1yp00…mn6q</text>
+
+  <rect x="310" y="160" width="230" height="110" rx="8" class="paper"/>
+  <text x="326" y="190" font-size="16" font-weight="800" class="ink">Invoice server</text>
+  <text x="326" y="214" font-size="13" class="muted">Render · relayerConfigured</text>
+  <text x="326" y="234" font-size="13" class="muted">serves invoice + signature</text>
+  <text x="326" y="254" font-size="13" class="mono">tillmark-invoice-server</text>
+
+  <rect x="60" y="290" width="230" height="100" rx="8" class="paper"/>
+  <text x="76" y="320" font-size="16" font-weight="800" class="ink">Payer wallet</text>
+  <text x="76" y="344" font-size="13" class="muted">MetaMask · EVM window open</text>
+  <text x="76" y="364" font-size="13" class="muted">registered PQ key required</text>
+  <text x="76" y="380" font-size="13" class="muted">by the Diana network</text>
+
+  <rect x="310" y="290" width="230" height="100" rx="8" class="paper"/>
+  <text x="326" y="320" font-size="16" font-weight="800" class="ink">Web app</text>
+  <text x="326" y="344" font-size="13" class="muted">tillmark.vercel.app</text>
+  <text x="326" y="364" font-size="13" class="muted">/pay · /check · /judges</text>
+  <text x="326" y="380" font-size="13" class="muted">no seed input anywhere</text>
+
+  <!-- ON-CHAIN -->
+  <rect x="600" y="110" width="560" height="300" rx="10" fill="#0B6B4B"/>
+  <text x="620" y="140" font-size="13" font-weight="700" letter-spacing="2" fill="#F7F3E9">ON CHAIN — DIANA TESTNET · CHAIN ID 9800</text>
+
+  <rect x="620" y="160" width="260" height="110" rx="8" class="paper"/>
+  <text x="636" y="190" font-size="16" font-weight="800" class="ink">TillmarkCheckout</text>
+  <text x="636" y="214" font-size="13" class="mono">0x52c2…5664e</text>
+  <text x="636" y="234" font-size="13" class="muted">pay() · verify() · paid[]</text>
+  <text x="636" y="254" font-size="13" class="muted">12,160 bytes, code hash in README</text>
+
+  <rect x="900" y="160" width="240" height="110" rx="8" class="paper"/>
+  <text x="916" y="190" font-size="16" font-weight="800" class="ink">PQC precompiles</text>
+  <text x="916" y="214" font-size="13" class="mono">pqcVerify  0x…0a01</text>
+  <text x="916" y="234" font-size="13" class="mono">pqcKeyStatus 0x…0a02</text>
+  <text x="916" y="254" font-size="13" class="muted">ML-DSA-87, checked on chain</text>
+
+  <rect x="620" y="290" width="260" height="100" rx="8" class="paper"/>
+  <text x="636" y="320" font-size="16" font-weight="800" class="ink">Paid events</text>
+  <text x="636" y="344" font-size="13" class="muted">one event per genuine pay</text>
+  <text x="636" y="364" font-size="13" class="muted">invoiceHash · merchant · payer</text>
+  <text x="636" y="380" font-size="13" class="muted">amount 0.01 QOR each</text>
+
+  <rect x="900" y="290" width="240" height="100" rx="8" class="paper"/>
+  <text x="916" y="320" font-size="16" font-weight="800" class="ink">Paid indexer</text>
+  <text x="916" y="344" font-size="13" class="muted">Render · scans from 10954801</text>
+  <text x="916" y="364" font-size="13" class="muted">GET /health + /api/paid</text>
+  <text x="916" y="380" font-size="13" class="mono">paidCount 3 (v2)</text>
+
+  <!-- flows -->
+  <path class="arrow" d="M290 215 H308"/>
+  <path class="arrow" d="M540 340 C 575 340 585 215 618 215"/>
+  <path class="arrow" d="M290 340 H308"/>
+  <path class="arrow" d="M882 215 H898"/>
+  <path class="arrowd" d="M750 392 V 440 H 1010 V 392"/>
+
+  <!-- bottom strip -->
+  <g>
+    <rect x="40" y="440" width="1120" height="160" rx="10" class="paper"/>
+    <text x="60" y="472" font-size="15" font-weight="800" class="ink">What the contract checks, in order — pay() (contracts/TillmarkCheckout.sol)</text>
+    <text x="60" y="500" font-size="14" class="mono">1 sig = 4,627 B · 2 parse canonical JSON · 3 chain + contract + denom · 4 not expired · 5 not paid</text>
+    <text x="60" y="524" font-size="14" class="mono">6 msg.value = amount · 7 key registered + ML-DSA-87 + 2,592 B + PoP · 8 pqcVerify(PREFIX + msg)</text>
+    <text x="60" y="548" font-size="14" class="mono">9 mark paid BEFORE transfer · 10 require(sent) — the return value IS checked</text>
+    <text x="60" y="580" font-size="14" class="red">A revert anywhere = 0 funds moved. Reverts on the record: 18 (10 v1 + 8 v2).</text>
+  </g>
+</svg>

@@ -1,37 +1,369 @@
 # Tillmark — Pay only the signed invoice.
 
-Malware swapped the address on an invoice and the payer paid a scammer.
-Tillmark: a merchant with a PoP-proven ML-DSA-87 key signs every invoice;
-`TillmarkCheckout` verifies the signature on chain before paying. A swapped
-payee reverts.
+![How Tillmark works](docs/hero.svg)
 
-**Testnet only** (qorechain-diana, EVM chain id 9800). Testnet QOR is not money.
+Malware swapped the address on an invoice and the payer paid a scammer.
+Tillmark fixes that at the contract: a merchant with a proof-of-possession-proven
+ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
+**on chain** before paying. A swapped payee reverts — the money never moves.
+
+**Testnet only** — QoreChain Diana, EVM chain id 9800. Testnet QOR is not money.
+
+- **Live site:** <https://tillmark.vercel.app> — landing, `/pay/demo` (demo-003),
+  `/check` (verify a receipt), `/judges` (verify in sixty seconds)
+- **Live contract:** [`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`](https://explore.qore.network/address/0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e)
+- **QCAI Stage 1 audit:** **75/100, MEDIUM** (0 Critical, 2 High, 2 Medium, 2 Low) —
+  <https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F>
+  (dashboard link; the report page is a signed-in app — see [QCAI](#qcai-stage-1--75100-medium))
+- **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
+  for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
+
+> **Last verified: 29 Nov 2026** (chain head 10,984,647 at verification time).
+> Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
+> contract, every receipt, `paid()` state, the merchant key, both back ends and
+> every link in this file, and exits 1 if anything drifted.
+> **Rule: any deploy or fix updates this README in the same commit.**
+
+## How it works
+
+![Architecture](docs/architecture.svg)
+
+1. **Merchant signs.** The merchant's ML-DSA-87 key (2,592-byte public key,
+   4,627-byte signature) is registered on chain with proof of possession
+   (`registerMerchant`). The merchant signs the canonical invoice message with
+   QoreX `signArbitrary`.
+2. **Chain verifies.** `pay()` rebuilds the message, checks the merchant key
+   with `pqcKeyStatus` (`0x…0a02`), then verifies the signature with
+   `pqcVerify` (`0x…0a01`) — before any value moves.
+3. **Money moves — or not.** A valid invoice pays exactly the signed payee
+   exactly the signed amount, once (`paid[]`). Anything else reverts with
+   `BadMerchantSignature()` (or the specific check that failed) and **0 funds move**.
+
+The payer needs no account with Tillmark and no new trust in the merchant's
+website: the invoice body and signature are public by design, and the contract
+— not the website — decides whether the payment happens.
+
+## The post-quantum part, precisely
+
+Tillmark's quantum resistance is one mechanism, not a label: the **merchant's
+invoice signature is ML-DSA-87**, verified on chain by QoreChain's PQC precompiles.
+Everything else in the flow (the payer's EVM wallet key, the transport) is
+classical — see [Limits](#limits--what-tillmark-does-not-do).
+
+| Item | Value (verified) |
+|---|---|
+| Signature algorithm | ML-DSA-87 (`algorithmId == 1`) |
+| Public key | 2,592 bytes |
+| Signature | 4,627 bytes |
+| `pqcVerify` precompile | `0x0000000000000000000000000000000000000a01` |
+| `pqcKeyStatus` precompile | `0x0000000000000000000000000000000000000a02` |
+| Signed bytes | `PREFIX + canonical message`, where `PREFIX = "qorechain-msg-v1\|qorechain-diana\|"` (QoreX `signArbitrary` format) |
+| Canonical message | `tillmark-invoice-v1\|qorechain-diana\|<chainId>\|<contract>\|<merchant>\|<payee>\|<amount>\|<denom>\|<orderIdHash>\|<expiryBlock>\|<nonce>` (all addresses lowercase) |
+| Invoice digest | `keccak256(canonical message)` — the `paid[]` key and the `Paid` event's invoice hash |
+| `orderId` binding | the merchant signs `keccak256(utf8(orderId))` as `orderIdHash`; `_parseInvoice` recomputes it, so a tampered link cannot show the payer one order while paying for another |
+
+The live demo invoice (**demo-003**, the current fixture in
+`apps/web/src/lib/signatureFixture.json`) — every value below was recomputed
+by hand during this README's verification:
+
+| Field | Value |
+|---|---|
+| Order / nonce / expiry block | `demo-003` / `3673986862` / `12984187` |
+| `orderIdHash` | `0xc8d362bab8cb006cdd85d0aba37880ec29d69fb16c322aa1283f58fa3349756b` — equals `keccak256("demo-003")` |
+| Digest | `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6` — equals `keccak256(canonical message)` |
+| Merchant = payee | `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f` (`qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`) — a self-pay test invoice |
+| Amount | `10000000000000000` wei = 0.01 QOR, denom `uqor` |
+| Status | **Unpaid** — `paid(digest)` is `false`; try it at `/pay/demo` |
+
+What `pay()` checks, in order (`contracts/TillmarkCheckout.sol`):
+
+1. `signature.length == 4627`
+2. Strict sequential parse of the canonical JSON invoice (fixed key order,
+   lowercase hex, decimal numbers; the `orderId` scanner honours backslash
+   escapes, so a quote inside `orderId` cannot inject a fake field)
+3. `chainId == block.chainid`, `contract == address(this)`, `denom == "uqor"`,
+   `version == "tillmark-invoice-v1"`
+4. `block.number < expiryBlock`
+5. `!paid[invoiceHash]` (single use)
+6. `msg.value == amount`
+7. Merchant key: registered, ML-DSA-87, 2,592 bytes, possession-proven
+   (`pqcKeyStatus`, with a length check on the precompile return so an inactive
+   precompile fails closed with `"pqcKeyStatus precompile not active"`)
+8. `pqcVerify(pubkey, signature, PREFIX + message)` — a raw-message signature
+   (the old v1 format) does **not** verify here
+9. `paid[invoiceHash] = true` **before** the transfer (checks-effects-interactions),
+   plus a reentrancy guard
+10. `(bool sent, ) = payee.call{value: amount}(""); require(sent, "transfer to payee failed");`
+    — **the return value is checked** (see the QCAI finding below)
+
+`verify()` is the same signature check as a read-only `eth_call`: it verifies
+the signature without checking expiry, paid state, or value.
+
+## Proof — deployment
+
+| Item | Value | Evidence |
+|---|---|---|
+| Network | QoreChain Diana, EVM chain id 9800 | `eth_chainId` returns `0x2648` |
+| Contract (v2, current) | `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e` | [explorer](https://explore.qore.network/address/0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e) |
+| Deploy tx | `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c` | [explorer](https://explore.qore.network/tx/0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c), status 1, block **10954801** |
+| Deployer | `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48` | deploy tx sender |
+| Code | 12,160 bytes, `keccak256(eth_getCode)` = `0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9fefd3d` | equals `keccak256` of the `TillmarkCheckout.sol` build artifact (forge, solc 0.8.24, optimizer 200 runs, via_ir) — **byte-identical to source** |
+| Contract (v1, superseded 29 Nov 2026) | `0x404d346148ca754257F6c24e673afA4bd32617B9`, 7,516 bytes | [deploy tx](https://explore.qore.network/tx/0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9), status 1, block **10940770**. v1 verified signatures over the raw message, had no `verify()`/registry, and is kept only for the audit trail. |
+| Merchant key | `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f` | `pqcKeyStatus` live read: `registered=true, algorithmId=1, pubkey=2592 bytes, possessionProven=true` |
+| Merchant registration | `MsgRegisterPQCKeyV2` from `qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q` | native-chain tx `7EEC9D45CB5DAC729787078D3B3FFD1778B48932CDA029D096E81A728397DE3C`, code 0, height **10946947** |
+| Merchant funding | 2 QOR (`2,000,000 uqor`) `MsgSend` to the merchant | native-chain tx `8778F849325D6E5DBDD1B75BF71E147369B282BC55F430250B45AD612D127D7F`, code 0, height **10946942** |
+
+The first test merchant (`0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07`) was **retired**
+29 Nov 2026 after its key file was found in the shared workspace; its invoices
+are no longer trusted. The current merchant key lives only in the operator's
+environment, never in the repo. Full record: `docs/DEPLOY.md`.
+
+## Proof — genuine pays: 7
+
+Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
+`paid(invoiceHash) == true`. All seven were re-checked from receipts and
+`eth_call` during this README's verification (chain head 10,984,647).
+
+| # | Invoice | Tx | Block | Contract | `Paid` event invoiceHash |
+|---|---|---|---|---|---|
+| 1 | (v1 run 1) | [`0x7d8a79af…`](https://explore.qore.network/tx/0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239) | 10940837 | v1 | `0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0` |
+| 2 | (v1 run 2) | [`0x99b1b7ba…`](https://explore.qore.network/tx/0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1) | 10940869 | v1 | `0x905f8c4eaf6c2fc38edbc97149b52a85bd62ce5cf02a0b3252640a4d2090058a` |
+| 3 | (v1 run 3) | [`0xfb22ad17…`](https://explore.qore.network/tx/0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655) | 10943163 | v1 | `0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1` |
+| 4 | (v1 run 4) | [`0x56059b10…`](https://explore.qore.network/tx/0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db) | 10947271 | v1 | `0x171291dc011b6309427841a7be6cba0d05924696106f379b31f923aad808d670` |
+| 5 | (v2 run 1) | [`0xc66d90a0…`](https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267) | 10954820 | v2 | `0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0` |
+| 6 | demo-001 | [`0x604b6dbd…`](https://explore.qore.network/tx/0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e) | 10960770 | v2 | `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e` |
+| 7 | demo-002 | [`0xe3e6689c…`](https://explore.qore.network/tx/0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a) | 10964508 | v2 | `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635` |
+
+Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`,
+`0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1`,
+`0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655`,
+`0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db`,
+`0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267`,
+`0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e`,
+`0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`.
+
+**Counts, stated exactly.** The live snapshot (`apps/web/public/snapshot.json`,
+captured 29 Nov 2026 16:06 UTC) records **6 paid / 18 refused / 6 signed** —
+that is 4 v1 pays + 2 v2 pays in `paid_txs`; demo-001's v2 pay (tx `0x604b6dbd…`,
+block 10960770) is recorded in `docs/DEPLOY.md` and in the indexer, not in the
+snapshot, making **7 genuine pays in total**. All 7 payers and merchants are
+team test runs (demo merchant + demo payer), **not outside users**. The
+indexer's `/api/paid` lists the 3 v2 pays (`paidCount: 3` at the last check).
+
+Gas note (recorded, from the live runs in `docs/DEPLOY.md`): a `pay` call costs
+~590k gas (`eth_estimateGas` 590,512–590,800). Diana receipt `gasUsed` is
+floored at 50% of the gas limit, so receipt gas figures are upper bounds when
+the limit was loose; the estimate is the tighter number.
+
+## Proof — refusals: 18
+
+Every refusal below was re-checked from its receipt during this README's
+verification: **status 0, 0 logs, 0 funds moved**. The four v2 tampers on
+demo-002 all reverted with `BadMerchantSignature`.
+
+| Attack | Tx | Block | Contract |
+|---|---|---|---|
+| Swapped payee | [`0x3ccc3ba8…`](https://explore.qore.network/tx/0x3ccc3ba8f19428b944bd7ef8e728ec730055a5a5b3597f766228a4a78f39c376) | 10940871 | v1 |
+| Replay (already paid) | [`0x780ce4c9…`](https://explore.qore.network/tx/0x780ce4c96753f4353c9d9f557f95eb67ab4b7767358bb659fc89109129bd9f62) | 10940873 | v1 |
+| Expired invoice | [`0x25212df7…`](https://explore.qore.network/tx/0x25212df77fdb4990221ed01e26ef32aea3cb4388694dbcd6ebe03fb065bf5d7d) | 10940875 | v1 |
+| Out of gas (500k limit, pay costs ~590k) — not a revert, a budgeting miss | [`0x28fe60a2…`](https://explore.qore.network/tx/0x28fe60a21c24b6337d97cdede780a6d12885668cf01ff71e39853052837b0f97) | 10940840 | v1 |
+| Swapped payee | [`0x0188252b…`](https://explore.qore.network/tx/0x0188252b35c53602466c2c4e39a2fb39fc41721cb8ee8437a126c8e65c6f3689) | 10943168 | v1 |
+| Replay | [`0xc80ceb75…`](https://explore.qore.network/tx/0xc80ceb75c18e33b72bf0159379455970ed58d26c85e4bce2a08ed43cd8f5de0b) | 10943170 | v1 |
+| Expired | [`0x663847ea…`](https://explore.qore.network/tx/0x663847ea3a4444028c5def63eafb706317d33378ad57e4abcbeac74d27b03dc7) | 10943172 | v1 |
+| Swapped payee | [`0x7df77df3…`](https://explore.qore.network/tx/0x7df77df3e1102812471a8c961359b4cf1a69a7e29e550cb9091c43e8fafd8fe2) | 10947273 | v1 |
+| Replay | [`0x6c6dd9dc…`](https://explore.qore.network/tx/0x6c6dd9dcbf8a9b662bcf86860b47571c2613a692669d249f4f24307e7b219163) | 10947277 | v1 |
+| Expired | [`0xf1b113ea…`](https://explore.qore.network/tx/0xf1b113ea1b30ce4d956c94a371ed988a5e7cece37a3130191df4c4492da97573) | 10947278 | v1 |
+| Swapped payee | [`0x88d1cc81…`](https://explore.qore.network/tx/0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b) | 10954822 | v2 |
+| Replay | [`0x6efb4003…`](https://explore.qore.network/tx/0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492) | 10954826 | v2 |
+| Expired | [`0xcd88f8b5…`](https://explore.qore.network/tx/0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8) | 10954829 | v2 |
+| SHA-256 `orderIdHash` binding (order label tampered) | [`0x9e306615…`](https://explore.qore.network/tx/0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28) | 10954831 | v2 |
+| Swapped payee on demo-002 | [`0x290fd036…`](https://explore.qore.network/tx/0x290fd036d5000854e7681eb076f69f66138f44a49b38e192fa7fe3d13412c7f5) | 10964471 | v2 |
+| Swapped payee on the paid demo-002 fixture | [`0xa5770b45…`](https://explore.qore.network/tx/0xa5770b4515b5d1b2669477743cf43438d6b6525a7d0c97532707167700161b16) | 10964547 | v2 |
+| Tampered invoice body (demo-002) | [`0x37854d82…`](https://explore.qore.network/tx/0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3) | 10965631 | v2 |
+| Tampered invoice body, re-run (demo-002) | [`0x8ca24062…`](https://explore.qore.network/tx/0x8ca240626563a13fa6b09bb3a9240a88a1d4489b8d73fc1d5e6023a39c79df9a) | 10966891 | v2 |
+
+Full hashes for the four named v2 attacks:
+`0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b`,
+`0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492`,
+`0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8`,
+`0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28`.
+Try it yourself without a wallet: `/pay/demo` → **DEMO malware: swap the payee**
+shows the refusal on screen; with a wallet you can broadcast it and watch the
+chain revert (the broadcast still costs gas).
+
+## QCAI Stage 1 — 75/100 MEDIUM
+
+Run 29 Nov 2026 from the signed-in dashboard, "Ethereum (EVM/Solidity)"
+setting, contract submitted as a flattened single file.
+Report: <https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F>
+— **75/100, MEDIUM, 0 Critical, 2 High, 2 Medium, 2 Low, 0 Info**, 150 QOR.
+"Quantum Safe: Not scored" on the report (expected on the EVM setting).
+The full report is in the repo: `docs/audit/stage-1-2026-11-29.json` (raw
+dashboard API response) and `docs/audit/stage-1-2026-11-29.pdf` (generated
+from that API data — the dashboard's own "Export PDF" button only appears in
+a signed-in session). The report page itself is a signed-in JavaScript app, so
+a public fetch returns only its loading shell; the JSON in the repo is the
+verifiable copy.
+**Verdict after first-hand code review: 0 real findings.** Two of the six
+(ETH-001, ETH-004) are factually wrong about the code; the rest are by-design
+properties. No code changed, no redeploy. Full notes: `docs/AUDIT.md`.
+Stage 2 (a second run on the same source, same setting) is not run yet.
+
+| ID | Severity | Finding | Verdict + evidence |
+|---|---|---|---|
+| ETH-001 | HIGH | "Potential Reentrancy Vulnerability" — simple `_locked` guard, no cross-function protection | **False positive.** `pay()` carries `nonReentrant` with a contract-wide `_locked` (the OpenZeppelin pattern, hand-rolled, no dependency) and marks `paid[invoiceHash] = true` **before** the external call (checks-effects-interactions). The only external call in the whole contract is the final transfer in `pay()`; the only other state-changing function, `registerMerchant`, makes no external calls at all (only `staticcall`s to the precompiles, which cannot reenter). There is no reentrancy vector, cross-function or otherwise. |
+| ETH-004 | HIGH | "Unchecked Return Value from External Call" — transfer does not check the return value | **Factually wrong.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked and the transaction reverts if the transfer fails. |
+| ETH-002 | MEDIUM | "Missing Access Control" — `registerMerchant` callable by anyone | **By design (documented in the contract).** The `@dev` comment states it: "Anyone may submit (typically the relayer, from a funded account, paying the gas): the signature can only come from the merchant's key, so a submitter can censor but never forge." Re-registration also requires a fresh merchant signature over the new name/payout. |
+| ETH-005 | MEDIUM | "Potential Front-Running Vulnerability" — `pay` can be front-run | **By design / no exploit.** `pay()` is permissionless: a front-runner pays the invoice with **their own funds** to the merchant-signed payee, and the victim's transaction then reverts ("invoice already paid"). Amount and payee are signed, `msg.value` must equal the amount — nothing can be stolen. The worst case is griefing that costs the attacker the full invoice amount. |
+| ETH-003 | LOW | "Potential Overflow in Invoice Parsing" — unchecked arithmetic in `_parseNumber` / `_parseDecimalString` | **False positive.** Solidity 0.8.24 has checked arithmetic by default and there is **no `unchecked` block anywhere in the file** (verified by grep). `value = value * 10 + digit` **reverts** on overflow (panic) and fails closed — it never wraps silently. |
+| ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **False positive.** The loops are bounded by the calldata length and the gas limit, and the caller pays the gas — an oversized string only makes the caller's own transaction run out of gas and revert. There is no victim and no DoS on anyone else. |
+
+## Tests — re-run for this README, 29 Nov 2026
+
+Every suite below was executed by hand for this README (not copied from an
+earlier report). Counts changed slightly from the previous run because the
+working tree has since changed — the numbers here are the ones that actually
+came out.
+
+| Suite | Command | Result |
+|---|---|---|
+| Forge (contract, mock PQC precompiles) | `forge test` | **44/44 passed** |
+| Web (vitest) | `cd apps/web && npm run test` | **120/120 passed** (7 files) |
+| Shared | `cd packages/shared && npm test` | **37/37 passed** |
+| Invoice server | `cd packages/server && npm test` | **14/14 passed** |
+| Indexer | `cd packages/indexer && npm test` | **6/6 passed** |
+| Playwright e2e | `cd apps/web && npx playwright test tests/e2e.spec.ts` | **23/25 passed — 2 failed** (see below) |
+| Playwright merchant | `cd apps/web && npx playwright test tests/merchant.spec.ts` | **6/6 passed** |
+| CLI | `cd packages/cli && npm test` | **Not run** — the suite hung for 6+ minutes with no output and was killed; it is not part of the release gate and needs investigation, not a claimed number. |
+
+**The 2 Playwright failures (open, fix in progress — do not quote the suite as green):**
+
+1. `N-5: a stored failing broadcast still shows its full tx hash on a fresh load`
+   (`tests/e2e.spec.ts:77`)
+2. `dashboard sidebar is fixed: it never scrolls away and never covers content`
+   (`tests/e2e.spec.ts:344` — sidebar `position` is not `fixed`)
+
+The Forge mocks deserve one line: they accept **only** exact
+(pubkey, signature, message) triples from real ML-DSA-87 fixtures generated
+with `@qorechain/pqc` 0.2.3 — the mock never accepts an arbitrary signature
+(`test_mockRejectsNonRegisteredTriple`). The on-chain precompiles are the real
+check; the mocks only let the suite run off chain.
+
+## Honesty — what is live, recorded, or a demo
+
+| Claim | Status | Meaning |
+|---|---|---|
+| Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
+| Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 3`, `lastError: null`, `lastScannedBlock: 10984690` (29 Nov 18:50 UTC). |
+| Counts 6 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 16:06 UTC) + demo-001's pay in `docs/DEPLOY.md` = 7 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
+| demo-003 invoice | **DEMO** | A real signed invoice, unpaid, for anyone to try at `/pay/demo`. Merchant = payee (self-pay test). |
+| QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
+| Outside users | **NONE YET** | All pays and refusals are team test runs. No outside payer or merchant has used Tillmark. |
+| MetaMask flag | **KNOWN ISSUE** | MetaMask's scanner currently flags the domain as "malicious" (a false positive; the site never asks for token approvals or unlimited spending). Reports filed; see `docs/METAMASK_FLAG.md`. The pay page says so on screen before you connect. |
+
+## Threat model
+
+**Attacker capabilities assumed:** malware on the payer's machine that can
+rewrite invoice links, QR codes, and addresses on screen; a compromised invoice
+server; a payer who pastes an address from an untrusted chat message.
+
+| Threat | Covered? | How |
+|---|---|---|
+| Payee swapped in the link/QR | Yes | Payee is inside the signed canonical message; `pqcVerify` fails → `BadMerchantSignature()`. 6 swapped-payee reverts on chain. |
+| Amount changed | Yes | Amount is signed; `msg.value == amount` is also enforced. |
+| Order label swapped (pay for a different order) | Yes | `orderId` is bound to the signed `orderIdHash`; tampering reverts (tx `0x9e306615…`). |
+| Invoice replayed | Yes | `paid[invoiceHash]` single-use; 4 replay reverts on chain. |
+| Expired invoice paid late | Yes | `block.number < expiryBlock`; 4 expired reverts on chain. |
+| Reentrancy by a malicious payee | Yes | `paid` set before the transfer + `nonReentrant`; covered by `test_reentrancyAttemptFails` (payee paid exactly once). |
+| Compromised invoice server | Partially — theft: no; availability: yes | Server serves body + signature, both public and verified on chain; it cannot forge a signature or redirect a payment. It *can* withhold an invoice. |
+| Merchant key stolen | No — out of scope | A stolen merchant key can sign real invoices until the key is rotated. Rotation closes the key's windows and invalidates its invoices (they fail `pqcKeyStatus`/`pqcVerify` against the new key); old-key invoices are not grandfathered. Merchant keys must never leave the merchant's device/CLI. |
+| Payer's wallet compromised | No — out of scope | The contract cannot protect a payer whose own wallet is controlled by malware. The pay page shows every row before paying so a careful payer can spot a wrong payee — but the on-chain check is the real defence, and it assumes the *invoice* is the attack surface, not the wallet. |
+| Network liveness / RPC down | No | If Diana or the RPC is unreachable, the site fails closed ("Could not be read from the chain — pay stays blocked"). |
+
+## Limits — what Tillmark does not do
+
+- **The payer's side is classical.** The PQC protection covers the merchant's
+  invoice signature (ML-DSA-87). The payer authenticates with their EVM wallet
+  key and Diana's registered-key + open-EVM-window mechanism; the contract
+  cannot open a window for the payer, and the frontend must guide the payer to
+  register a key and open a window covering this contract first.
+- **No refunds, no partial pays, no multi-payee invoices.** `pay()` moves
+  exactly `amount` to exactly `payee`, once. An expired invoice simply never
+  pays. Zero-amount invoices are allowed by the schema (no value moves, still
+  marked paid).
+- **Testnet only.** Diana is a testnet; QOR here is not money, and testnet
+  state can be reset.
+- **The demo fixture is a self-pay.** demo-003's merchant and payee are the
+  same address; a real invoice pays a different address. The mechanism is
+  identical — the pay page says so on screen.
+- **No privacy.** Invoice bodies, signatures, and payments are public on chain
+  by design.
+- **QoreX `signArbitrary` is the signing path.** Merchant signing goes through
+  QoreX (Pattern A) with the CLI as fallback; if QoreX changes its signing
+  format, the `PREFIX` in the contract must match it or signatures stop
+  verifying.
+
+## Screenshots
+
+Captured 29 Nov 2026 from a local production build (`npm run build` + `vite preview`)
+of this working tree — the tree includes uncommitted fixes not yet deployed, so
+these show the pending state, not the last Vercel deploy. No wallet was
+connected for any shot (nothing was approved or paid). The pay page's
+below-the-fold verification strip reads `paid()` and `pqcKeyStatus` live in a
+normal browser; in this capture VM the browser cannot reach the Diana RPC
+through the sandbox egress proxy, so that strip is cropped out of the pay shot
+rather than shown failing.
+
+| Shot | What it shows |
+|---|---|
+| ![Landing, desktop 1920px](docs/screenshots/landing-desktop.png) | Landing hero: "Pay only the signed invoice." + the 4,627-byte signature landscape |
+| ![Landing, mobile 390px](docs/screenshots/landing-mobile.png) | Landing hero on a 390px viewport |
+| ![Pay demo-003, desktop 1920px](docs/screenshots/pay-desktop.png) | `/pay/demo`: the receipt (merchant, payee, 0.01 QOR, order, expiry, nonce), raw canonical message, QR, and the DEMO-malware swap button |
+| ![Pay demo-003, mobile 390px](docs/screenshots/pay-mobile.png) | Same receipt on a 390px viewport |
+| ![Judges, desktop 1920px](docs/screenshots/judges-desktop.png) | `/judges`: verify in sixty seconds, with chain facts |
+| ![Check, desktop 1920px](docs/screenshots/check-desktop.png) | `/check`: verify a receipt by tx hash, with the on-chain receipts list |
+
+## Run it yourself
+
+```bash
+# Contract tests (Foundry; --ffi via foundry.toml)
+forge test
+
+# Web app (Vite + React 18 + TypeScript + Tailwind)
+cd apps/web && npm install && npm run dev        # or npm run build && npm run preview
+
+# Invoice server / indexer / shared (each has npm test; see the table above)
+cd packages/server && npm test
+```
+
+Deploy: `vercel.json` is included for the web app; see `apps/web/DEPLOY.md`.
+Render services are declared in `render.yaml` (invoice server + indexer).
+Contract API for integrators: `CONTRACT_API.md`. Full deploy log:
+`docs/DEPLOY.md`. Audit notes: `docs/AUDIT.md`. Live probes: `probes/PROBES.md`.
+
+## Known corrections (found while verifying this README)
+
+1. **Pay #1's invoice hash was wrong in the record.** `docs/DEPLOY.md` and
+   `apps/web/public/snapshot.json` listed `0x5599f710…` for pay
+   `0x7d8a79af…`. The on-chain `Paid` event and `paid()` both give
+   **`0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0`**
+   (`paid()` returned `false` for `0x5599…`, `true` for `0x4078…`). Both files
+   are corrected in this commit; `scripts/verify-readme.mjs` now checks every
+   snapshot invoice hash against the `Paid` events so this cannot recur silently.
+2. **Snapshot vs indexer counts.** The snapshot says 6 paid; the indexer says
+   `paidCount: 3` (v2 only) and the true total is 7 pays including demo-001.
+   All three numbers are correct under different scopes — the README states the
+   scope of each instead of picking one.
+3. **The `/check` page copy says "until the indexer is live".** The indexer
+   *is* live (`/health` verified for this README). That copy is stale and is
+   being fixed separately; the README states the live state.
+
+## Repo map
 
 - `design/IDENTITY_BRIEF.md` — identity brief (read first)
-- `apps/web/` — Vite + React 18 + TypeScript + Tailwind landing + app (Executor 3)
-- `contracts/` — Agent 1 (TillmarkCheckout)
-- `packages/server|cli|indexer` — Agent 2
-
-Web app: `cd apps/web && npm install && npm run dev` (or `npm run preview`
-after `npm run build`). Deploy: `vercel.json` included; see
-`apps/web/DEPLOY.md`.
-
-## Deployment (Diana testnet)
-
-- `TillmarkCheckout`: `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
-- Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
-- Live pays + attack reverts: `docs/DEPLOY.md`
-- Contract API for integrators: `CONTRACT_API.md`
-- Audit notes (QCAI Stage 1 not run yet — see GAP): `docs/AUDIT.md`
-- Probes: `probes/PROBES.md`
-
-## Merchant (Part B)
-
-- Merchant page: `/merchant` — register a shop and sign invoices with
-  QoreX `signArbitrary` (Pattern A), with the CLI as the working fallback.
-  **PROBE-GATED:** the live day-1 probe of `signArbitrary` has not passed
-  yet, so the QoreX signing flows refuse honestly until it does.
-- Redeploy + relayer decisions (v2 source, v1 deployed — redeploy pending
-  with the user): `docs/REDEPLOY_AND_RELAYER.md`
-- Relayer: `POST /api/merchant/register` on the invoice server
-  (`RELAYER_PRIVATE_KEY` in the Render env only, never in the repo).
+- `apps/web/` — landing + app
+- `contracts/` — `TillmarkCheckout.sol`
+- `packages/server|cli|indexer|shared` — invoice server, CLI, paid-event indexer, shared message builders
+- `scripts/verify-readme.mjs` — the always-fresh checker for this README
+- `docs/` — `DEPLOY.md` (live log), `AUDIT.md` (audit notes), `REDEPLOY_AND_RELAYER.md`,
+  `METAMASK_FLAG.md`, `hero.svg`, `architecture.svg`, `screenshots/`

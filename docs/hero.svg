@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="How Tillmark stops a swapped invoice: merchant signs with ML-DSA-87, the contract verifies on chain, the money moves only to the signed payee">
+  <defs>
+    <style>
+      .paper { fill: #FFFDF6; stroke: #1B1815; stroke-width: 2; }
+      .ink { fill: #1B1815; font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+      .mono { fill: #1B1815; font-family: "IBM Plex Mono", ui-monospace, monospace; }
+      .muted { fill: #5A5347; font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+      .green { fill: #0B6B4B; }
+      .greenfill { fill: #0B6B4B; }
+      .red { fill: #B3261E; }
+      .arrow { stroke: #0B6B4B; stroke-width: 3; fill: none; marker-end: url(#ah); }
+      .arrowred { stroke: #B3261E; stroke-width: 3; fill: none; marker-end: url(#ahr); }
+      .dashed { stroke: #1B1815; stroke-width: 1.5; stroke-dasharray: 6 5; fill: none; }
+    </style>
+    <marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#0B6B4B"/></marker>
+    <marker id="ahr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#B3261E"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="520" fill="#F7F3E9"/>
+  <text x="40" y="52" font-size="34" font-weight="900" class="ink">An invoice malware cannot re-address.</text>
+  <text x="40" y="82" font-size="16" class="muted">The merchant signs. The chain checks. The money moves only to the signed payee.</text>
+
+  <!-- Step 1: merchant signs -->
+  <g>
+    <rect x="40" y="120" width="330" height="230" rx="10" class="paper"/>
+    <text x="60" y="152" font-size="13" font-weight="700" letter-spacing="2" class="green">1 · MERCHANT SIGNS</text>
+    <text x="60" y="186" font-size="20" font-weight="800" class="ink">ML-DSA-87 key</text>
+    <text x="60" y="214" font-size="14" class="muted">Proof-of-possession proven</text>
+    <text x="60" y="236" font-size="14" class="muted">on chain (registerMerchant)</text>
+    <rect x="60" y="256" width="290" height="34" rx="4" fill="#F7F3E9" stroke="#1B1815" stroke-width="1"/>
+    <text x="72" y="278" font-size="13" class="mono">pubkey 2,592 bytes</text>
+    <rect x="60" y="298" width="290" height="34" rx="4" fill="#F7F3E9" stroke="#1B1815" stroke-width="1"/>
+    <text x="72" y="320" font-size="13" class="mono">signature 4,627 bytes</text>
+  </g>
+
+  <!-- Step 2: contract verifies -->
+  <g>
+    <rect x="435" y="120" width="330" height="230" rx="10" class="paper"/>
+    <text x="455" y="152" font-size="13" font-weight="700" letter-spacing="2" class="green">2 · CHAIN VERIFIES</text>
+    <text x="455" y="186" font-size="20" font-weight="800" class="ink">TillmarkCheckout</text>
+    <text x="455" y="214" font-size="14" class="mono">0x52c2…5664e · Diana 9800</text>
+    <rect x="455" y="236" width="290" height="62" rx="4" fill="#F7F3E9" stroke="#1B1815" stroke-width="1"/>
+    <text x="467" y="260" font-size="13" class="mono">pqcKeyStatus  0x…0a02</text>
+    <text x="467" y="284" font-size="13" class="mono">pqcVerify     0x…0a01</text>
+    <text x="455" y="326" font-size="14" class="muted">payee · amount · orderIdHash</text>
+    <text x="455" y="346" font-size="14" class="muted">all inside the signed bytes</text>
+  </g>
+
+  <!-- Step 3: money moves -->
+  <g>
+    <rect x="830" y="120" width="330" height="230" rx="10" class="paper"/>
+    <text x="850" y="152" font-size="13" font-weight="700" letter-spacing="2" class="green">3 · MONEY MOVES — OR NOT</text>
+    <text x="850" y="186" font-size="20" font-weight="800" class="ink">0.01 QOR to the payee</text>
+    <text x="850" y="214" font-size="14" class="muted">Paid event emitted, invoice</text>
+    <text x="850" y="236" font-size="14" class="muted">marked paid — single use.</text>
+    <g transform="rotate(-8 995 300)">
+      <rect x="880" y="272" width="230" height="52" rx="4" fill="none" stroke="#B3261E" stroke-width="3"/>
+      <text x="995" y="306" font-size="22" font-weight="900" text-anchor="middle" class="red">REVERTED</text>
+    </g>
+    <text x="850" y="346" font-size="14" class="muted">Swapped payee? BadMerchantSignature.</text>
+  </g>
+
+  <path class="arrow" d="M372 235 H433"/>
+  <path class="arrow" d="M767 235 H828"/>
+
+  <!-- Attack strip -->
+  <g>
+    <rect x="40" y="390" width="1120" height="90" rx="10" fill="#FFFDF6" stroke="#B3261E" stroke-width="2"/>
+    <text x="60" y="424" font-size="15" font-weight="800" class="red">THE ATTACK, ON THE RECORD</text>
+    <text x="60" y="452" font-size="15" class="ink">Malware swaps the payee in the link. The payer submits it. The contract reverts — 0 funds moved.</text>
+    <text x="60" y="472" font-size="13" class="mono">swapped-payee 0x88d1cc81… · block 10954822 · status 0 · 0 logs — explorer link in the proof table below</text>
+  </g>
+</svg>

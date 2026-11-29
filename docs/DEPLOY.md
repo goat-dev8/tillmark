@@ -82,7 +82,10 @@ between runs, so the message and invoiceHash differ):
 
 - Pay #1: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`
   status=1, block 10940837, invoiceHash
-  `0x5599f710216bc1feec14f87d3f2922165dcb01ee55ccbfbc139620a92c6ddb66`,
+  `0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0`
+  (CORRECTED 29 Nov 2026: the `Paid` event topic and `paid()` both give
+  `0x4078…`; the earlier `0x5599…` value was an off-chain mis-record —
+  see README "Known corrections"),
   gasLimit 649563, receipt gasUsed 585511, eth_estimateGas 590512.
   Merchant balance +0.01 QOR exactly; `paid(invoiceHash)` true; `Paid` event
   emitted. Explorer:
