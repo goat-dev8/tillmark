@@ -1,6 +1,6 @@
 # Tillmark — audit notes (two-stage QCAI)
 
-Status: 29 Nov 2026. **QCAI Stage 1 DONE** — see below. Stage 2 not run yet.
+Status: 29 Nov 2026. **QCAI Stage 1 DONE, Stage 2 DONE (Tillmark only so far)** — see below. The other three contracts are being audited in the same Stage 2 run.
 Contract: `TillmarkCheckout`, deployed on Diana at
 `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
 (deploy tx `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`).
@@ -105,6 +105,31 @@ Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
 | ETH-004 | HIGH | "Unchecked Return Value from External Call" — `pay` transfer at :307 does not check the return value | **FACTUALLY WRONG.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked and the transaction reverts if the transfer fails. No change. |
 | ETH-005 | MEDIUM | "Potential Front-Running Vulnerability" — `pay` order can be front-run | **BY DESIGN / no exploit.** `pay()` is permissionless: a front-runner pays the invoice with **their own funds** to the merchant-signed payee, and the victim's transaction then reverts ("invoice already paid"). Amount and payee are signed, `msg.value` must equal the amount — nothing can be stolen. The worst case is griefing that costs the attacker the full invoice amount. No change. |
 | ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **FALSE POSITIVE.** The loops are bounded by the calldata length and the gas limit, and the caller pays the gas — an oversized string only makes the caller's own transaction run out of gas and revert. There is no victim and no DoS on anyone else. No change. |
+
+## QCAI Stage 2 — DONE (29 Nov 2026)
+
+- **Score: 85/100, MEDIUM** (0 Critical, 1 High, 2 Medium, 2 Low). Up from
+  75 in Stage 1 on the **same unchanged source** — the auditor is an LLM,
+  so scores move between runs; the findings below are the same five
+  Stage 1 themes, reworded.
+- **Report:** dashboard audit ID `1795979941354` (generated 2026-11-29
+  21:19:01 EET; setting "Ethereum (EVM/Solidity)"). Full dashboard link
+  to be added when the browser task reports it.
+- **Files:** `docs/audit/stage-2-2026-11-29.pdf` — **the authentic
+  dashboard-exported PDF** (uploaded by the user), not a locally
+  generated copy.
+- **Cost:** 150 QOR (testnet). "Quantum Safe: Not scored" — expected on
+  the EVM/Solidity setting.
+- **Verdict after first-hand code review: 0 real findings.** Same
+  verdicts as Stage 1; no code change, no redeploy.
+
+| Severity | Finding | Verdict + evidence |
+|----------|---------|--------------------|
+| HIGH | "Potential Reentrancy Vulnerability in Pay Function" — pay() :295 | **FALSE POSITIVE.** `pay()` carries `nonReentrant` and marks `paid[invoiceHash] = true` **before** the external call — the recommendation ("move the external call after updating the paid status") describes code that is already written. The only external call in the contract is the final transfer in `pay()`; `registerMerchant` makes only `staticcall`s to the precompiles. No change. |
+| MEDIUM | "Missing Access Control on Critical Functions" — :210 | **BY DESIGN.** `registerMerchant` is callable by anyone; the signature is the authorisation (only the merchant's key can make a valid one). A submitter can censor, never forge. No change. |
+| MEDIUM | "Potential Integer Overflow in Invoice Parsing" — :540 | **FALSE POSITIVE.** Solidity 0.8.24 has checked arithmetic by default and there is no `unchecked` block anywhere in the file — overflow reverts and fails closed, never wraps. No change. |
+| LOW | "Unchecked Return Value from External Call" — :299 | **FACTUALLY WRONG.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked. No change. |
+| LOW | "Potential Front-Running in Invoice Processing" — :290 | **BY DESIGN / no exploit.** A front-runner pays the invoice with their own funds to the merchant-signed payee; the victim's transaction reverts ("invoice already paid"). Nothing can be stolen. No change. |
 
 ## Stage 2
 
