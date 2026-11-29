@@ -328,14 +328,15 @@ server; a payer who pastes an address from an untrusted chat message.
 
 ## Screenshots
 
-Captured 29 Nov 2026 from a local production build (`npm run build` + `vite preview`)
-of this working tree — the tree includes uncommitted fixes not yet deployed, so
-these show the pending state, not the last Vercel deploy. No wallet was
-connected for any shot (nothing was approved or paid). The pay page's
-below-the-fold verification strip reads `paid()` and `pqcKeyStatus` live in a
-normal browser; in this capture VM the browser cannot reach the Diana RPC
-through the sandbox egress proxy, so that strip is cropped out of the pay shot
-rather than shown failing.
+Captured 29 Nov 2026 ~23:22 EET from the live site (`https://tillmark.vercel.app`)
+— no wallet was connected for any shot (nothing was approved or paid). The
+landing's Diana block reads live from the RPC (block 10,990,935 at capture);
+the pay page's below-the-fold verification strip reads `paid()` live
+(demo-003 unpaid — visible in the pay shot, which is now a full 1920×1080
+viewport instead of the old 780px crop) and the check page's demo digest
+resolves to "Unpaid on chain." live. Re-capture: `node apps/web/shot-live.mjs`
+(Chrome-for-Testing over CDP :9226, with live gates that fail the run if a
+read falls back to the snapshot).
 
 | Shot | What it shows |
 |---|---|
