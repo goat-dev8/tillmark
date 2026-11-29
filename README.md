@@ -15,3 +15,12 @@ payee reverts.
 Web app: `cd apps/web && npm install && npm run dev` (or `npm run preview`
 after `npm run build`). Deploy: `vercel.json` included; see
 `apps/web/DEPLOY.md`.
+
+## Deployment (Diana testnet)
+
+- `TillmarkCheckout`: `0x404d346148ca754257F6c24e673afA4bd32617B9`
+- Deploy tx: `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
+- Live pays + attack reverts: `docs/DEPLOY.md`
+- Contract API for integrators: `CONTRACT_API.md`
+- Audit notes (QCAI Stage 1 not run yet — see GAP): `docs/AUDIT.md`
+- Probes: `probes/PROBES.md`

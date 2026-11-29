@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "forge-std/Test.sol";
+import "../contracts/TillmarkCheckout.sol";
+import "./mocks/MockPQC.sol";
+
+/// @notice Payee that tries to re-enter pay() from its receive().
+contract AttackPayee {
+    TillmarkCheckout public checkout;
+    bytes public invoice;
+    bytes public signature;
+    bool public reentrySucceeded;
+
+    constructor(TillmarkCheckout _checkout) {
+        checkout = _checkout;
+    }
+
+    function arm(bytes calldata _invoice, bytes calldata _sig) external {
+        invoice = _invoice;
+        signature = _sig;
+    }
+
+    receive() external payable {
+        (bool ok, ) = address(checkout).call(
+            abi.encodeWithSignature(
+                "pay(bytes,bytes)",
+                invoice,
+                signature
+            )
+        );
+        // fund the re-entry with the value just received would need
+        // msg.value; the inner call has none, but the guard trips first.
+        reentrySucceeded = ok;
+    }
+}
+
+contract TillmarkCheckoutTest is Test {
+    TillmarkCheckout public checkout;
+    MockPQC public mock;
+
+    address public constant PQC_VERIFY =
+        0x0000000000000000000000000000000000000a01;
+    address public constant PQC_KEY_STATUS =
+        0x0000000000000000000000000000000000000a02;
+
+    // The real PoP-proven test merchant from the Diana probes.
+    address public constant MERCHANT =
+        0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07;
+    address public constant PAYEE =
+        0x1111111111111111111111111111111111111111;
+
+    uint256 public constant AMOUNT = 0.01 ether;
+
+    function setUp() public {
+        mock = new MockPQC();
+        // Etch the mock at both precompile addresses.
+        vm.etch(PQC_VERIFY, address(mock).code);
+        vm.etch(PQC_KEY_STATUS, address(mock).code);
+        checkout = new TillmarkCheckout();
+        vm.deal(address(this), 100 ether);
+    }
+
+    // ---------- fixture builders ----------
+
+    function _invoiceJson(
+        address contractAddr,
+        address merchant,
+        address payee,
+        uint256 amount,
+        string memory orderId,
+        bytes32 orderIdHash,
+        uint256 expiryBlock,
+        string memory nonce
+    ) internal view returns (bytes memory) {
+        return
+            bytes(
+                string.concat(
+                    '{"version":"tillmark-invoice-v1","chainId":',
+                    vm.toString(block.chainid),
+                    ',',
+                    '"contract":"',
+                    _addrHex(contractAddr),
+                    '","merchant":"',
+                    _addrHex(merchant),
+                    '","payee":"',
+                    _addrHex(payee),
+                    '","amount":"',
+                    vm.toString(amount),
+                    '","denom":"uqor","orderId":"',
+                    orderId,
+                    '","orderIdHash":"',
+                    _hashHex(orderIdHash),
+                    '","expiryBlock":',
+                    vm.toString(expiryBlock),
+                    ',"nonce":"',
+                    nonce,
+                    '"}'
+                )
+            );
+    }
+
+    function _message(
+        address contractAddr,
+        address merchant,
+        address payee,
+        uint256 amount,
+        bytes32 orderIdHash,
+        uint256 expiryBlock,
+        string memory nonce
+    ) internal view returns (bytes memory) {
+        return
+            bytes(
+                string.concat(
+                    "tillmark-invoice-v1|qorechain-diana|", vm.toString(block.chainid), "|",
+                    _addrHex(contractAddr),
+                    "|",
+                    _addrHex(merchant),
+                    "|",
+                    _addrHex(payee),
+                    "|",
+                    vm.toString(amount),
+                    "|uqor|",
+                    _hashHex(orderIdHash),
+                    "|",
+                    vm.toString(expiryBlock),
+                    "|",
+                    nonce
+                )
+            );
+    }
+
+    function _addrHex(address a) internal pure returns (string memory) {
+        bytes memory buffer = new bytes(42);
+        buffer[0] = 0x30;
+        buffer[1] = 0x78;
+        uint256 value = uint160(a);
+        for (uint256 i = 0; i < 40; i++) {
+            uint256 nibble = value & 0xf;
+            buffer[41 - i] = bytes1(
+                uint8(nibble < 10 ? nibble + 48 : nibble + 87)
+            );
+            value >>= 4;
+        }
+        return string(buffer);
+    }
+
+    function _hashHex(bytes32 h) internal pure returns (string memory) {
+        bytes memory buffer = new bytes(66);
+        buffer[0] = 0x30;
+        buffer[1] = 0x78;
+        uint256 hi = uint128(bytes16(h));
+        uint256 lo = uint128(bytes16(h << 128));
+        for (uint256 i = 0; i < 32; i++) {
+            uint256 nibble = hi & 0xf;
+            buffer[33 - i] = bytes1(
+                uint8(nibble < 10 ? nibble + 48 : nibble + 87)
+            );
+            hi >>= 4;
+        }
+        for (uint256 i = 0; i < 32; i++) {
+            uint256 nibble = lo & 0xf;
+            buffer[65 - i] = bytes1(
+                uint8(nibble < 10 ? nibble + 48 : nibble + 87)
+            );
+            lo >>= 4;
+        }
+        return string(buffer);
+    }
+
+    /// @dev Real ML-DSA-87 signature over `message` via node + @qorechain/pqc.
+    function _sign(
+        bytes memory message
+    ) internal returns (bytes memory pk, bytes memory sig) {
+        string[] memory args = new string[](3);
+        args[0] = "node";
+        args[1] = "test/helpers/pqc.mjs";
+        args[2] = "sign";
+        // ffi takes the command + args; append message hex as 4th element
+        string[] memory full = new string[](4);
+        full[0] = args[0];
+        full[1] = args[1];
+        full[2] = args[2];
+        full[3] = vm.toString(message);
+        bytes memory out = vm.ffi(full);
+        string memory json = string(out);
+        pk = vm.parseBytes(vm.parseJsonString(json, ".pk"));
+        sig = vm.parseBytes(vm.parseJsonString(json, ".sig"));
+    }
+
+    function _freshPk() internal returns (bytes memory pk) {
+        string[] memory full = new string[](3);
+        full[0] = "node";
+        full[1] = "test/helpers/pqc.mjs";
+        full[2] = "keygen";
+        bytes memory out = vm.ffi(full);
+        pk = vm.parseBytes(vm.parseJsonString(string(out), ".pk"));
+    }
+
+    struct Genuine {
+        bytes invoice;
+        bytes sig;
+        bytes pk;
+        bytes message;
+        bytes32 invoiceHash;
+        uint256 expiryBlock;
+    }
+
+    /// @dev Build a genuine signed invoice and configure the mock to accept it.
+    function _genuine() internal returns (Genuine memory g) {
+        bytes32 orderIdHash = keccak256(bytes("coffee-001"));
+        g.expiryBlock = block.number + 1000;
+        g.invoice = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            "coffee-001",
+            orderIdHash,
+            g.expiryBlock,
+            "1"
+        );
+        g.message = _message(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            orderIdHash,
+            g.expiryBlock,
+            "1"
+        );
+        g.invoiceHash = keccak256(g.message);
+        (g.pk, g.sig) = _sign(g.message);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            1,
+            g.pk,
+            true
+        );
+        MockPQC(PQC_VERIFY).allow(g.pk, g.sig, g.message);
+    }
+
+    function _pay(
+        bytes memory invoice,
+        bytes memory sig,
+        uint256 value
+    ) internal {
+        checkout.pay{value: value}(invoice, sig);
+    }
+
+    // ---------- happy path ----------
+
+    function test_paySucceeds() public {
+        Genuine memory g = _genuine();
+        uint256 payeeBefore = PAYEE.balance;
+        vm.expectEmit(true, true, true, true);
+        emit TillmarkCheckout.Paid(
+            g.invoiceHash,
+            MERCHANT,
+            address(this),
+            AMOUNT
+        );
+        _pay(g.invoice, g.sig, AMOUNT);
+        assertTrue(checkout.paid(g.invoiceHash));
+        assertEq(PAYEE.balance, payeeBefore + AMOUNT);
+        assertEq(MERCHANT.balance, 0);
+    }
+
+    function test_mockRejectsNonRegisteredTriple() public {
+        // The mock itself never accepts anything: a triple never passed to
+        // allow() verifies false, even with a real-looking signature.
+        Genuine memory g = _genuine();
+        bytes memory otherMsg = bytes("tillmark-invoice-v1|tampered");
+        assertFalse(
+            MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, otherMsg)
+        );
+        assertTrue(MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, g.message));
+    }
+
+    // ---------- attacks: all must revert ----------
+
+    function test_swappedPayeeReverts() public {
+        Genuine memory g = _genuine();
+        address attacker = 0x2222222222222222222222222222222222222222;
+        bytes memory tampered = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            attacker,
+            AMOUNT,
+            "coffee-001",
+            keccak256(bytes("coffee-001")),
+            g.expiryBlock,
+            "1"
+        );
+        vm.expectRevert("invoice signature does not match");
+        _pay(tampered, g.sig, AMOUNT);
+    }
+
+    function test_swappedAmountReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory tampered = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT + 1,
+            "coffee-001",
+            keccak256(bytes("coffee-001")),
+            g.expiryBlock,
+            "1"
+        );
+        vm.expectRevert("invoice signature does not match");
+        _pay(tampered, g.sig, AMOUNT + 1);
+    }
+
+    function test_swappedOrderIdReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory tampered = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            "coffee-002",
+            keccak256(bytes("coffee-002")),
+            g.expiryBlock,
+            "1"
+        );
+        vm.expectRevert("invoice signature does not match");
+        _pay(tampered, g.sig, AMOUNT);
+    }
+
+    function test_expiredInvoiceReverts() public {
+        Genuine memory g = _genuine();
+        vm.roll(g.expiryBlock); // block.number == expiryBlock is expired
+        vm.expectRevert("invoice expired");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_replayedInvoiceReverts() public {
+        Genuine memory g = _genuine();
+        _pay(g.invoice, g.sig, AMOUNT);
+        vm.expectRevert("invoice already paid");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_unregisteredMerchantReverts() public {
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            false,
+            0,
+            bytes(""),
+            false
+        );
+        vm.expectRevert("merchant has no registered PQ key");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_legacyPoplessMerchantReverts() public {
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            1,
+            g.pk,
+            false
+        );
+        vm.expectRevert("merchant key has no proof of possession");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_wrongKeyReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory otherPk = _freshPk();
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            1,
+            otherPk,
+            true
+        );
+        // The genuine sig was made by g.pk, not otherPk: verify fails.
+        vm.expectRevert("invoice signature does not match");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_wrongAlgorithmReverts() public {
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            2,
+            g.pk,
+            true
+        );
+        vm.expectRevert("merchant key is not ML-DSA-87");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_shortPubkeyReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory shortPk = new bytes(2591);
+        for (uint256 i = 0; i < 2591; i++) shortPk[i] = g.pk[i];
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            1,
+            shortPk,
+            true
+        );
+        vm.expectRevert("merchant key length is not 2592");
+        _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    function test_shortSignatureReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory shortSig = new bytes(4626);
+        for (uint256 i = 0; i < 4626; i++) shortSig[i] = g.sig[i];
+        vm.expectRevert("bad signature length");
+        _pay(g.invoice, shortSig, AMOUNT);
+    }
+
+    function test_signatureLengthOffByOneReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory longSig = new bytes(4628);
+        for (uint256 i = 0; i < 4627; i++) longSig[i] = g.sig[i];
+        longSig[4627] = 0x00;
+        vm.expectRevert("bad signature length");
+        _pay(g.invoice, longSig, AMOUNT);
+    }
+
+    function test_wrongValueReverts() public {
+        Genuine memory g = _genuine();
+        vm.expectRevert("value must equal invoice amount");
+        _pay(g.invoice, g.sig, AMOUNT - 1);
+    }
+
+    function test_wrongContractReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory tampered = _invoiceJson(
+            address(0x9999999999999999999999999999999999999999),
+            MERCHANT,
+            PAYEE,
+            AMOUNT,
+            "coffee-001",
+            keccak256(bytes("coffee-001")),
+            g.expiryBlock,
+            "1"
+        );
+        vm.expectRevert("wrong contract");
+        _pay(tampered, g.sig, AMOUNT);
+    }
+
+    function test_malformedInvoiceReverts() public {
+        Genuine memory g = _genuine();
+        bytes memory garbage = bytes("not json at all");
+        vm.expectRevert();
+        _pay(garbage, g.sig, AMOUNT);
+    }
+
+    function test_orderIdQuoteInjectionCannotRedirectPayee() public {
+        // orderId containing an escaped quote + a fake payee field must not
+        // confuse the parser into paying the attacker's address. The
+        // canonical encoder JSON-escapes the quote, so the parser must skip
+        // the whole orderId string and still read the real payee.
+        Genuine memory g = _genuine();
+        // JSON text for the orderId value: x\",\"payee\":\"0x2222...\" with
+        // the inner quotes backslash-escaped (as JSON.stringify emits).
+        string memory evilEscaped = 'x\\",\\"payee\\":\\"0x2222222222222222222222222222222222222222';
+        bytes memory tampered = bytes(
+            string.concat(
+                '{"version":"tillmark-invoice-v1","chainId":', vm.toString(block.chainid), ',',
+                '"contract":"',
+                _addrHex(address(checkout)),
+                '","merchant":"',
+                _addrHex(MERCHANT),
+                '","payee":"',
+                _addrHex(PAYEE),
+                '","amount":"',
+                vm.toString(AMOUNT),
+                '","denom":"uqor","orderId":"',
+                evilEscaped,
+                '","orderIdHash":"',
+                _hashHex(keccak256(bytes("coffee-001"))),
+                '","expiryBlock":',
+                vm.toString(g.expiryBlock),
+                ',"nonce":"1"}'
+            )
+        );
+        // The orderId is not part of the signed message, so the genuine
+        // merchant signature over the same orderIdHash still verifies —
+        // and the payee in the JSON is still PAYEE, so funds cannot be
+        // redirected. Assert the pay lands with PAYEE.
+        uint256 payeeBefore = PAYEE.balance;
+        _pay(tampered, g.sig, AMOUNT);
+        assertEq(PAYEE.balance, payeeBefore + AMOUNT);
+        assertEq(
+            address(0x2222222222222222222222222222222222222222).balance,
+            0
+        );
+    }
+
+    function test_reentrancyAttemptFails() public {
+        Genuine memory g = _genuine();
+        AttackPayee attacker = new AttackPayee(checkout);
+        // Invoice paying the attacker contract as payee.
+        bytes32 orderIdHash = keccak256(bytes("coffee-001"));
+        bytes memory invoice = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            address(attacker),
+            AMOUNT,
+            "coffee-001",
+            orderIdHash,
+            g.expiryBlock,
+            "1"
+        );
+        bytes memory message = _message(
+            address(checkout),
+            MERCHANT,
+            address(attacker),
+            AMOUNT,
+            orderIdHash,
+            g.expiryBlock,
+            "1"
+        );
+        (bytes memory pk, bytes memory sig) = _sign(message);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            true,
+            1,
+            pk,
+            true
+        );
+        MockPQC(PQC_VERIFY).allow(pk, sig, message);
+        attacker.arm(invoice, sig);
+        _pay(invoice, sig, AMOUNT);
+        // Attacker's re-entry reverted; it was paid exactly once.
+        assertFalse(attacker.reentrySucceeded());
+        assertEq(address(attacker).balance, AMOUNT);
+        assertTrue(checkout.paid(keccak256(message)));
+    }
+}
