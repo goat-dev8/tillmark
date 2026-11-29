@@ -1,7 +1,6 @@
 # Tillmark — audit notes (two-stage QCAI)
 
-Status: 29 Nov 2026. **QCAI Stage 1 has NOT been run yet — attempt
-documented below; it needs a signed-in dashboard session (see GAP).**
+Status: 29 Nov 2026. **QCAI Stage 1 DONE** — see below. Stage 2 not run yet.
 Contract: `TillmarkCheckout`, deployed on Diana at
 `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
 (deploy tx `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`).
@@ -83,7 +82,38 @@ Source: `contracts/TillmarkCheckout.sol` (Solidity 0.8.24, no dependencies).
   `0x99b1b7ba…`); swapped-payee, replay, and expired payments revert on
   chain (see `docs/DEPLOY.md`). Full probe record: `probes/PROBES.md`.
 
-## QCAI audit — GAP (Stage 1 not run — attempted 29 Nov 2026, blocked on dashboard sign-in)
+## QCAI Stage 1 — DONE (29 Nov 2026)
+
+- **Score: 75/100, MEDIUM** (0 Critical, 2 High, 2 Medium, 2 Low, 0 Info).
+- **Report:** https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F
+  (public; created 2026-11-29T18:23:42Z; setting "Ethereum (EVM/Solidity)").
+- **Files:** `docs/audit/stage-1-2026-11-29.pdf` (generated locally from the
+  dashboard's public API data — the dashboard's own "Export PDF" button is
+  only shown in a signed-in session; the PDF content is the verbatim report
+  text) + `docs/audit/stage-1-2026-11-29.json` (raw API response).
+- **Cost:** 150 QOR (testnet). "Quantum Safe: Not scored" — expected on the
+  EVM/Solidity setting.
+- **Verdict after first-hand code review: 0 real findings.** Two of the six
+  (ETH-001, ETH-004) are factually wrong about the code; the rest are
+  by-design properties. No code change, no redeploy.
+
+| ID | Severity | Finding | Verdict + evidence |
+|----|----------|---------|--------------------|
+| ETH-001 | HIGH | "Potential Reentrancy Vulnerability" — simple `_locked` guard, no cross-function protection | **FALSE POSITIVE.** `pay()` carries `nonReentrant` with a contract-wide `_locked` (the OpenZeppelin pattern, hand-rolled, no dependency) and marks `paid[invoiceHash] = true` **before** the external call (checks-effects-interactions). The only external call in the whole contract is the final transfer in `pay()`; the only other state-changing function, `registerMerchant`, makes no external calls at all (only `staticcall`s to the precompiles, which cannot reenter). There is no reentrancy vector, cross-function or otherwise. No change. |
+| ETH-002 | MEDIUM | "Missing Access Control" — `registerMerchant` callable by anyone | **BY DESIGN (documented in the contract).** The `@dev` comment states it: "Anyone may submit (typically the relayer, from a funded account, paying the gas): the signature can only come from the merchant's key, so a submitter can censor but never forge." Re-registration also requires a fresh merchant signature over the new name/payout. No change. |
+| ETH-003 | LOW | "Potential Overflow in Invoice Parsing" — unchecked arithmetic in `_parseNumber` / `_parseDecimalString` | **FALSE POSITIVE.** Solidity 0.8.24 has checked arithmetic by default and there is **no `unchecked` block anywhere in the file** (verified by grep). `value = value * 10 + digit` **reverts** on overflow (panic) and fails closed — it never wraps silently. The finding's "unexpected behavior" cannot happen. No change. |
+| ETH-004 | HIGH | "Unchecked Return Value from External Call" — `pay` transfer at :307 does not check the return value | **FACTUALLY WRONG.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked and the transaction reverts if the transfer fails. No change. |
+| ETH-005 | MEDIUM | "Potential Front-Running Vulnerability" — `pay` order can be front-run | **BY DESIGN / no exploit.** `pay()` is permissionless: a front-runner pays the invoice with **their own funds** to the merchant-signed payee, and the victim's transaction then reverts ("invoice already paid"). Amount and payee are signed, `msg.value` must equal the amount — nothing can be stolen. The worst case is griefing that costs the attacker the full invoice amount. No change. |
+| ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **FALSE POSITIVE.** The loops are bounded by the calldata length and the gas limit, and the caller pays the gas — an oversized string only makes the caller's own transaction run out of gas and revert. There is no victim and no DoS on anyone else. No change. |
+
+## Stage 2
+
+All Stage 1 findings are worked through above and **no code changed**, so
+Stage 2 can run now on the same source with the same "Ethereum
+(EVM/Solidity)" setting — no redeploy needed. Run it, save the PDF to
+`docs/audit/`, and record the score + findings here the same way.
+
+## QCAI audit — history (Stage 1 attempt, 29 Nov 2026 — superseded by the Stage 1 results above)
 
 Per the fest FAQ ("QCAI audit (Post-Quantum dApp track)"), the audit is run
 through the project page with an **EVM/Solidity setting** (e.g. "Ethereum

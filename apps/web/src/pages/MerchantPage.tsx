@@ -240,16 +240,25 @@ export function MerchantPage() {
         signed.pubKeyEvmAddress && signed.pubKeyEvmAddress.toLowerCase() !== signed.evmAddress.toLowerCase()
           ? ' Note: the signing key’s public key derives to a different EVM address than the account QoreX reports — the registration below uses the reported signing account.'
           : '';
-      const res = await fetch(`${serverBase}/api/merchant/register`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          merchant,
-          name: parsed.data.name,
-          payout: parsed.data.payout,
-          signature: signed.signatureHex,
-        }),
-      });
+      // Same shape as the invoice flow: a network failure posting to the
+      // server is a human message with the signature kept, never the raw
+      // fetch error ("Failed to fetch") and never a dropped signature.
+      let res: Response;
+      try {
+        res = await fetch(`${serverBase}/api/merchant/register`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            merchant,
+            name: parsed.data.name,
+            payout: parsed.data.payout,
+            signature: signed.signatureHex,
+          }),
+        });
+      } catch {
+        setRegResult({ kind: 'error', text: `Invoice server unreachable at ${serverBase} — the signature is kept below, so you can publish it with the CLI instead.`, signature: signed.signatureHex, data });
+        return;
+      }
       const json = (await res.json().catch(() => ({}))) as { txHash?: string; blockNumber?: number; status?: string; error?: string };
       if (!res.ok) {
         setRegResult({ kind: 'error', text: `Relayer refused: ${json.error ?? `HTTP ${res.status}`}${pubKeyWarning}`, signature: signed.signatureHex, data });

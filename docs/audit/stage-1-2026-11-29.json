@@ -1,0 +1,113 @@
+{
+  "auditId": "QCAIA-1795976622010-1A4CCE5F",
+  "status": "completed",
+  "blockchain": "ethereum",
+  "language": "solidity",
+  "framework": "EVM/Solidity",
+  "overallScore": 75,
+  "riskLevel": "MEDIUM",
+  "quantumReadiness": null,
+  "findings": [
+    {
+      "category": "Reentrancy",
+      "description": "The contract uses a simple reentrancy guard (_locked variable) which is susceptible to reentrancy attacks. The guard only prevents direct reentrancy but doesn't protect against cross-function reentrancy where an external call can trigger another function that modifies state.",
+      "id": "ETH-001",
+      "impact": "An attacker could potentially exploit the reentrancy guard to perform multiple payments or manipulate state during the payment process.",
+      "location": "TillmarkCheckout.sol:105",
+      "recommendation": "Implement a more robust reentrancy protection mechanism such as using OpenZeppelin's ReentrancyGuard or ensuring all state changes occur before external calls.",
+      "severity": "HIGH",
+      "title": "Potential Reentrancy Vulnerability"
+    },
+    {
+      "category": "Access Control",
+      "description": "The registerMerchant function allows anyone to submit merchant registrations, which could lead to unauthorized registrations if not properly validated. While the signature verification ensures authenticity, there's no access control to prevent misuse.",
+      "id": "ETH-002",
+      "impact": "Unauthorized parties could register merchants with fake names or payout addresses, potentially leading to fraud.",
+      "location": "TillmarkCheckout.sol:221",
+      "recommendation": "Consider adding access controls to limit who can register merchants or implement additional validation mechanisms.",
+      "severity": "MEDIUM",
+      "title": "Missing Access Control on Critical Functions"
+    },
+    {
+      "category": "Integer Safety",
+      "description": "The invoice parsing logic uses unchecked arithmetic operations that could potentially overflow when processing large numbers, especially in the _parseNumber and _parseDecimalString functions.",
+      "id": "ETH-003",
+      "impact": "If an invoice contains extremely large numbers, it could cause unexpected behavior or revert transactions.",
+      "location": "TillmarkCheckout.sol:570",
+      "recommendation": "Add overflow checks in number parsing functions or use SafeMath library for arithmetic operations.",
+      "severity": "LOW",
+      "title": "Potential Overflow in Invoice Parsing"
+    },
+    {
+      "category": "External Interactions",
+      "description": "In the pay function, the external call to transfer funds to the payee does not check the return value, which could lead to silent failures if the transfer fails.",
+      "id": "ETH-004",
+      "impact": "Funds could be lost silently if the payee's fallback function reverts or if the transfer fails due to insufficient gas.",
+      "location": "TillmarkCheckout.sol:307",
+      "recommendation": "Always check the return value of external calls and handle potential failures appropriately.",
+      "severity": "HIGH",
+      "title": "Unchecked Return Value from External Call"
+    },
+    {
+      "category": "Logic Flaws",
+      "description": "The contract relies on the order of operations in the pay function. If an attacker can observe the transaction before it's mined, they might front-run it by submitting a similar transaction with a higher gas price.",
+      "id": "ETH-005",
+      "impact": "An attacker could potentially frontrun legitimate payments, causing them to fail or be processed incorrectly.",
+      "location": "TillmarkCheckout.sol:290",
+      "recommendation": "Implement measures to mitigate front-running risks, such as using commit-reveal schemes or increasing transaction fees.",
+      "severity": "MEDIUM",
+      "title": "Potential Front-Running Vulnerability"
+    },
+    {
+      "category": "Gas & DoS",
+      "description": "The _parseStringUnescaped function contains a loop that iterates through the entire string, which could potentially cause gas exhaustion if the input string is very large.",
+      "id": "ETH-006",
+      "impact": "Very large strings could cause the transaction to exceed gas limits and fail.",
+      "location": "TillmarkCheckout.sol:432",
+      "recommendation": "Add reasonable limits on string sizes or implement iterative processing to avoid gas exhaustion.",
+      "severity": "LOW",
+      "title": "Unbounded Loop in String Parsing"
+    }
+  ],
+  "summary": "This smart contract implements a payment system using post-quantum cryptography signatures. It includes several security concerns including potential reentrancy vulnerabilities, unchecked external calls, and logic flaws related to front-running. The contract also has some gas optimization opportunities. Overall, while the contract implements important security features like PQC verification, it requires improvements in access control, reentrancy protection, and error handling.",
+  "recommendations": [
+    "Implement robust reentrancy protection mechanisms",
+    "Add proper access controls to critical functions",
+    "Check return values of external calls",
+    "Add overflow checks in arithmetic operations",
+    "Implement measures to prevent front-running attacks",
+    "Add reasonable limits on input sizes to prevent DoS",
+    "Consider using established libraries for common patterns"
+  ],
+  "gasOptimizations": [
+    "Use assembly for address conversion to reduce gas costs",
+    "Cache frequently accessed storage variables to reduce SLOADs",
+    "Consider using packed storage for small values to save gas",
+    "Optimize the string parsing functions to reduce redundant operations"
+  ],
+  "bestPractices": [
+    "Use well-tested libraries for cryptographic operations",
+    "Implement comprehensive error handling",
+    "Follow the Checks-Effects-Interactions pattern",
+    "Use immutable variables for constants",
+    "Implement proper access control mechanisms",
+    "Validate all inputs thoroughly"
+  ],
+  "positiveAspects": [
+    "Uses post-quantum cryptography for secure signature verification",
+    "Implements proper invoice parsing with strict validation",
+    "Includes comprehensive error handling and validation",
+    "Uses a reentrancy guard, though it needs improvement",
+    "Provides view functions for signature verification",
+    "Has clear documentation and comments explaining the protocol"
+  ],
+  "findingsCount": 6,
+  "criticalCount": 0,
+  "highCount": 2,
+  "mediumCount": 2,
+  "lowCount": 2,
+  "infoCount": 0,
+  "createdAt": "2026-11-29T18:23:42.010Z",
+  "isPublic": true,
+  "userEmail": "go***@gmail.com"
+}

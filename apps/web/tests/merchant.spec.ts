@@ -115,7 +115,7 @@ test('a QoreX build that refuses signArbitrary gets the human message, and the p
   await expect(page.getByRole('button', { name: 'Register shop' })).toBeEnabled();
 });
 
-test('a well-formed QoreX signature with no relayer configured reports it honestly', async ({ page }) => {
+test('a well-formed QoreX signature with the invoice server unreachable reports it honestly', async ({ page }) => {
   await page.addInitScript(installFakeQorex());
   await page.addInitScript(installFakeNative(`return { signature: '0x' + 'ab'.repeat(4627) };`));
   await page.goto('/merchant?nolenis', { waitUntil: 'networkidle' });
@@ -125,11 +125,13 @@ test('a well-formed QoreX signature with no relayer configured reports it honest
   await page.getByLabel('Payout address (lowercase)').fill(QOREX_ADDRESS);
   await page.getByRole('button', { name: 'Register shop' }).click();
   const result = page.getByTestId('register-result');
-  await expect(result).toContainText('no invoice server configured');
+  // D9: the server is configured by default, so the failure here is
+  // unreachable, not unconfigured — and the signature must survive it.
+  await expect(result).toContainText('Invoice server unreachable');
   await expect(result).toContainText('Copy signature');
 });
 
-test('invoice sign with no server configured keeps the signature copyable (N-1)', async ({ page }) => {
+test('invoice sign with the invoice server unreachable keeps the signature copyable (N-1)', async ({ page }) => {
   await page.addInitScript(installFakeQorex());
   await page.addInitScript(installFakeNative(`return { signature: '0x' + 'ab'.repeat(4627) };`));
   await page.goto('/merchant?nolenis', { waitUntil: 'networkidle' });
@@ -137,7 +139,7 @@ test('invoice sign with no server configured keeps the signature copyable (N-1)'
   await expect(page.getByTestId('wallet-status').first()).toContainText('QoreX');
   await page.getByRole('button', { name: 'Sign invoice with QoreX' }).click();
   const result = page.getByTestId('invoice-result');
-  await expect(result).toContainText('no invoice server configured');
+  await expect(result).toContainText('Invoice server unreachable');
   // The signature must survive the missing server: copyable, with the
   // envelope and the CLI publish command that carries it.
   await expect(result).toContainText('Copy signature (4,627 bytes)');
