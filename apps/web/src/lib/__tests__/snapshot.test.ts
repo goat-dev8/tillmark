@@ -17,8 +17,8 @@ describe('recorded snapshot consistency', () => {
     expect(s.refusals).toBe(s.refusal_txs.length);
     expect(s.invoices).toBe(s.invoice_hashes.length);
     expect(s.refusals).toBe(18);
-    expect(s.paid).toBe(6);
-    expect(s.invoices).toBe(6);
+    expect(s.paid).toBe(7);
+    expect(s.invoices).toBe(7);
   });
 
   it('every hash is a unique 0x 64-hex string', () => {
