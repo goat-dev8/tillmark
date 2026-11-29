@@ -16,11 +16,16 @@ export function Count({ to, className, format = (n: number) => Math.round(n).toL
   const ref = useRef<HTMLSpanElement>(null);
   const seen = useInView(ref, { once: true, amount: 0.6 });
   const still = useReducedMotion();
-  const [val, setVal] = useState(still ? to : 0);
+  // The real value from the first paint — never a 0 flash while the
+  // snapshot loads. Count-up runs only when the value itself changes
+  // (live chain updates), from the previous value, not from 0.
+  const [val, setVal] = useState(to);
+  const prev = useRef(to);
   useEffect(() => {
     if (!seen) return;
-    if (still) { setVal(to); return; }
-    const controls = animate(0, to, { duration: 1.6, ease: [0.16, 1, 0.3, 1], onUpdate: setVal });
+    if (still || prev.current === to) { setVal(to); prev.current = to; return; }
+    const controls = animate(prev.current, to, { duration: 1.2, ease: [0.16, 1, 0.3, 1], onUpdate: setVal });
+    prev.current = to;
     return () => controls.stop();
   }, [seen, to, still]);
   return <span ref={ref} className={className}>{format(val)}</span>;

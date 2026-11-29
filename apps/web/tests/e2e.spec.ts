@@ -70,3 +70,46 @@ test('zero horizontal overflow at 390px', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
 });
+
+test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const diagram = page.getByTestId('hero-diagram');
+  await diagram.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(3000); // entrance animations done; loop must keep moving
+  const a = await diagram.screenshot();
+  await page.waitForTimeout(1500);
+  const b = await diagram.screenshot();
+  expect(Buffer.compare(a, b)).not.toBe(0);
+  // connector labels are full two-line chips, not clipped stubs
+  await expect(page.locator('.tm-hero-flow__label').first()).toContainText('4,627-byte sig');
+  await expect(page.locator('.tm-hero-flow__label').nth(1)).toContainText('pqcVerify');
+  // Paid card names the recorded block honestly
+  await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 29 Nov 2026');
+  await expect(page.getByTestId('hero-node-4')).toContainText('585,799');
+});
+
+test('dashboard shows Copy message to sign on first load', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
+  await expect(page.getByTestId('copy-demo-message')).toBeVisible();
+  await expect(page.getByTestId('copy-demo-message')).toContainText('Copy message to sign');
+});
+
+test('payer phones are real device frames with notch + status bar', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const genuine = page.getByTestId('phone-genuine');
+  await genuine.scrollIntoViewIfNeeded();
+  await expect(genuine.locator('.tm-phone__notch')).toBeVisible();
+  await expect(genuine.locator('.tm-phone__status')).toContainText('09:41');
+  await expect(genuine.locator('.tm-phone__home')).toBeVisible();
+  await expect(page.getByTestId('phone-swapped').locator('.tm-phone__notch')).toBeVisible();
+});
+
+test('receipt stats never flash 0: real values on first paint', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const ledger = page.locator('.tm-ledger');
+  await expect(ledger).toContainText('Invoices paid');
+  // snapshot values (3 paid / 2 refused / 5 signed) render immediately,
+  // so the first cell must already read 3 — never 0.
+  await expect(ledger.locator('> div').first()).toContainText('3');
+});

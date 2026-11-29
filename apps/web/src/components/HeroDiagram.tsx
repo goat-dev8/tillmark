@@ -29,22 +29,28 @@ function NodeCard({ n, title, sub, children }: {
   );
 }
 
-function MarchingConnector({ label }: { label: string }) {
+function MarchingConnector({ label, sub }: { label: string; sub: string }) {
   const still = useReducedMotion();
   return (
     <div className="tm-hero-flow__link" aria-hidden="true">
-      <svg viewBox="0 0 64 24" preserveAspectRatio="none" className="tm-hero-flow__line">
-        <line x1="2" y1="12" x2="62" y2="12" className={still ? 'tm-hero-flow__dash tm-hero-flow__dash--still' : 'tm-hero-flow__dash'} />
+      <svg viewBox="0 0 96 24" preserveAspectRatio="none" className="tm-hero-flow__line">
+        <line x1="2" y1="12" x2="94" y2="12" className={still ? 'tm-hero-flow__dash tm-hero-flow__dash--still' : 'tm-hero-flow__dash'} />
+        {still ? (
+          <circle cx="48" cy="12" r="4" fill="#7CF2B8" />
+        ) : (
+          <circle r="4.5" fill="#7CF2B8">
+            <animateMotion dur="1.8s" repeatCount="indefinite" path="M2,12 L94,12" />
+          </circle>
+        )}
       </svg>
-      <span className="tm-hero-flow__dot" />
-      <span className="tm-hero-flow__label">{label}</span>
+      <span className="tm-hero-flow__label">{label}<em>{sub}</em></span>
     </div>
   );
 }
 
 function MiniSeal() {
   const still = useReducedMotion();
-  return (
+  const seal = (
     <motion.svg viewBox="0 0 120 120" className="tm-hero-seal" aria-hidden="true"
       initial={still ? false : { opacity: 0, scale: 0.6, rotate: -16 }}
       animate={{ opacity: 1, scale: 1, rotate: -8 }}
@@ -62,6 +68,9 @@ function MiniSeal() {
         transition={{ duration: 0.45, delay: 1.05 }} />
     </motion.svg>
   );
+  // The breathe loop lives on the wrapper so it never fights the
+  // framer-motion stamp entrance on the svg itself.
+  return still ? seal : <span className="tm-hero-seal--live">{seal}</span>;
 }
 
 export function HeroDiagram() {
@@ -79,12 +88,16 @@ export function HeroDiagram() {
           </dl>
           <QrCode value={demoUrl} size={72} />
         </NodeCard>
-        <MarchingConnector label="4,627-byte sig" />
+        <MarchingConnector label="4,627-byte sig" sub="ML-DSA-87" />
         <NodeCard n={2} title="Sign" sub="ML-DSA-87 key, PoP-proven">
           <MiniSeal />
-          <p className="tm-hero-mini__note">2,592-byte public key<br />possessionProven: <b>true</b></p>
+          <dl className="tm-hero-mini">
+            <div><dt>Algorithm</dt><dd>ML-DSA-87</dd></div>
+            <div><dt>Public key</dt><dd>2,592 bytes</dd></div>
+            <div><dt>possessionProven</dt><dd><b>true</b></dd></div>
+          </dl>
         </NodeCard>
-        <MarchingConnector label="pqcVerify" />
+        <MarchingConnector label="pqcVerify" sub="on chain · 0x0A01" />
         <NodeCard n={3} title="Verify" sub="Checkout rebuilds the message">
           <svg viewBox="0 0 40 40" className="tm-hero-check" aria-hidden="true">
             <circle cx="20" cy="20" r="17" className="tm-check__track" />
@@ -95,12 +108,23 @@ export function HeroDiagram() {
               initial={still ? false : { strokeDashoffset: 1 }} animate={{ strokeDashoffset: 0 }}
               transition={{ duration: 0.4, delay: 1.7 }} />
           </svg>
+          <dl className="tm-hero-mini">
+            <div><dt>Message</dt><dd>rebuilt from body</dd></div>
+            <div><dt>Expiry</dt><dd>block 12,941,959</dd></div>
+            <div><dt>Nonce</dt><dd>single-use · unused</dd></div>
+          </dl>
           <p className="tm-mono tm-hero-mini__note">pqcVerify(pk, sig, msg)<br />→ <b>true</b></p>
         </NodeCard>
-        <MarchingConnector label="only then" />
+        <MarchingConnector label="only then" sub="transfer arms" />
         <NodeCard n={4} title="Paid" sub="Transfer + Paid event">
           <p className="tm-hero-paid">PAID</p>
-          <p className="tm-hero-mini__note">Paid event emitted<br />tx <span className="tm-mono">0x99b1…</span> · block 10,940,869</p>
+          <dl className="tm-hero-mini">
+            <div><dt>Amount</dt><dd>2.50 QOR</dd></div>
+            <div><dt>Gas used</dt><dd>585,799</dd></div>
+            <div><dt>Tx</dt><dd><a className="tm-mono" href="https://explore.qore.network/tx/0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1" target="_blank" rel="noreferrer">0x99b1…</a></dd></div>
+            <div><dt>Block</dt><dd>10,940,869</dd></div>
+          </dl>
+          <p className="tm-hero-mini__note"><span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span><br />genuine pay #2 on Diana — not a live block</p>
         </NodeCard>
       </div>
       <motion.div className="tm-hero-tamper"

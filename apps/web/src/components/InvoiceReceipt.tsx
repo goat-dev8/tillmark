@@ -1,7 +1,7 @@
 import type { InvoiceBody } from '../lib/chain';
 import { buildInvoiceMessage, fromWei, shortAddr, shortHash } from '../lib/chain';
 
-export function InvoiceReceipt({ body, txHash, status }: { body: InvoiceBody; txHash?: string; status: 'Paid' | 'Unpaid' | 'Refused' }) {
+export function InvoiceReceipt({ body, txHash, status }: { body: InvoiceBody; txHash?: string; status: 'Paid' | 'Unpaid' | 'Refused' | 'Signed' }) {
   return (
     <article className="tm-receipt" data-testid="invoice-receipt">
       <p className="tm-receipt__head">TILLMARK · RECEIPT</p>

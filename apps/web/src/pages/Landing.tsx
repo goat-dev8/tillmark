@@ -216,6 +216,10 @@ function PayerView() {
           <motion.div className="tm-phone" data-testid="phone-genuine"
             initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}>
+            <span className="tm-phone__notch" aria-hidden="true" />
+            <span className="tm-phone__side tm-phone__side--l" aria-hidden="true" />
+            <span className="tm-phone__side tm-phone__side--r" aria-hidden="true" />
+            <p className="tm-phone__status"><span>09:41</span><span className="tm-phone__status-icons" aria-hidden="true"><svg viewBox="0 0 18 12" width="18" height="12"><path d="M1 11V8M6 11V5M11 11V2M16 11V7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg><svg viewBox="0 0 24 12" width="24" height="12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="currentColor" /><rect x="2.5" y="2.5" width="14" height="7" rx="1.5" fill="currentColor" /><path d="M22.5 4v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></span></p>
             <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
             <p className="tm-phone__ok">✓ Merchant key verified · possessionProven</p>
             <dl className="tm-kv">
@@ -224,11 +228,16 @@ function PayerView() {
               <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
             </dl>
             <span className="tm-phone__btn">Pay 2.50 QOR</span>
-            <p className="tm-phone__foot">Paid event · tx 0x99b1… · block 10,940,869</p>
+            <p className="tm-phone__foot">Paid event · tx 0x99b1… · block 10,940,869 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+            <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
           <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"
             initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}>
+            <span className="tm-phone__notch" aria-hidden="true" />
+            <span className="tm-phone__side tm-phone__side--l" aria-hidden="true" />
+            <span className="tm-phone__side tm-phone__side--r" aria-hidden="true" />
+            <p className="tm-phone__status"><span>09:41</span><span className="tm-phone__status-icons" aria-hidden="true"><svg viewBox="0 0 18 12" width="18" height="12"><path d="M1 11V8M6 11V5M11 11V2M16 11V7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg><svg viewBox="0 0 24 12" width="24" height="12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="currentColor" /><rect x="2.5" y="2.5" width="14" height="7" rx="1.5" fill="currentColor" /><path d="M22.5 4v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></span></p>
             <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
             <p className="tm-phone__bad">✕ Signature does not match payee</p>
             <dl className="tm-kv">
@@ -238,6 +247,7 @@ function PayerView() {
             </dl>
             <span className="tm-phone__btn tm-phone__btn--off">Pay — disabled</span>
             <p className="tm-phone__foot">Reverted before any transfer · paid: 0</p>
+            <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
         </div>
       </div>

@@ -6,7 +6,7 @@ import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
 import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, InvoiceBodySchema, buildInvoiceMessage, encodeInvoiceId, explorerAddress, fromWei, sha256Hex, toWei, type InvoiceBody } from '../lib/chain';
-import { DEMO_INVOICE } from '../lib/chain';
+import { DEMO_INVOICE, DEMO_MESSAGE } from '../lib/chain';
 
 const FormSchema = z.object({
   merchant: z.string().regex(/^0x[0-9a-f]{40}$/, 'Lowercase 0x address, 40 hex chars'),
@@ -29,6 +29,8 @@ export function Dashboard() {
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
   const [copied, setCopied] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [copiedDemo, setCopiedDemo] = useState(false);
+  const [copiedDemoMsg, setCopiedDemoMsg] = useState(false);
   const [blockNow, setBlockNow] = useState<number | null>(null);
   useEffect(() => {
     fetch('https://evm-testnet.qore.host', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }) })
@@ -68,6 +70,7 @@ export function Dashboard() {
 
   const payUrl = current ? `${location.origin}/pay/${encodeInvoiceId(current)}` : '';
   const message = current ? buildInvoiceMessage(current) : '';
+  const demoPayUrl = `${location.origin}/pay/${encodeInvoiceId(DEMO_INVOICE)}`;
 
   return (
     <div className="tm-page" data-testid="dashboard">
@@ -108,9 +111,19 @@ export function Dashboard() {
               <InvoiceReceipt body={current} status="Unpaid" />
             </div>
           ) : (
-            <div className="tm-empty">
-              <p>No invoice yet. Create one — or open the signed demo invoice.</p>
-              <Link className="tm-btn tm-btn--primary" to="/pay/demo"><span>Open demo invoice</span></Link>
+            <div data-testid="demo-invoice-panel">
+              <p className="tm-dash__demo-title"><strong>Signed demo invoice</strong> <Tag kind="RECORDED" title="Signed 29 Nov 2026 with the demo fixture key" /></p>
+              <p className="tm-form__note">The demo is already signed — copy its message and verify it on /check, or open it to pay. Create your own invoice on the left when you are ready.</p>
+              <QrCode value={demoPayUrl} size={208} />
+              <p className="tm-mono tm-break">{demoPayUrl}</p>
+              <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(demoPayUrl); setCopiedDemo(true); }}>{copiedDemo ? 'Copied' : 'Copy pay link'}</button>{' '}
+                <button className="tm-btn tm-btn--sm tm-btn--ghost" data-testid="copy-demo-message" onClick={() => { void navigator.clipboard?.writeText(DEMO_MESSAGE); setCopiedDemoMsg(true); }}>{copiedDemoMsg ? 'Copied' : 'Copy message to sign'}</button></p>
+              <details>
+                <summary>Canonical message to sign</summary>
+                <pre className="tm-mono tm-raw">{DEMO_MESSAGE}</pre>
+                <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The QR never carries the signature.</p>
+              </details>
+              <InvoiceReceipt body={DEMO_INVOICE} status="Signed" />
             </div>
           )}
         </div>
