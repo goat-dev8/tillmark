@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Count, Rise, Tag, TmIcon } from '../components/bits';
 import { ByteField } from '../components/ByteField';
 import { HeroDiagram } from '../components/HeroDiagram';
+import { SignatureLandscape } from '../components/SignatureLandscape';
 import { QrCode } from '../components/QrCode';
 import { Nav } from '../components/Nav';
 import { useChainStatus, useStats } from '../lib/api';
@@ -81,7 +82,19 @@ function Receipt() {
         </p>
       </div>
       <div className="tm-wrap">
-        <HeroDiagram />
+        <SignatureLandscape />
+      </div>
+      <div className="tm-wrap">
+        <div className="tm-browser">
+          <div className="tm-browser__bar" aria-hidden="true">
+            <span className="tm-browser__dot" /><span className="tm-browser__dot" /><span className="tm-browser__dot" />
+            <span className="tm-browser__url">tillmark.vercel.app — the checkout, live on this page</span>
+          </div>
+          <HeroDiagram />
+        </div>
+        <p className="tm-proofstrip" data-testid="proof-strip">
+          Latest paid receipt on Diana — 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db')} target="_blank" rel="noreferrer">0x5605…</a> · block 10,947,271 · same contract, same merchant key, same payee.
+        </p>
       </div>
       <div className="tm-wrap">
         <div className="tm-receipt-paper" data-testid="receipt">

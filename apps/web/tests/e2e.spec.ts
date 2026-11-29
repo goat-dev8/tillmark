@@ -271,6 +271,32 @@ test('dashboard: demo pay link is truncated, block note is spaced text', async (
   expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
   await expect(panel).toContainText('Demo expiry is block 12,947,067');
 });
+
+test('hero art: signature landscape is painted from the real signature, inside a browser frame', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const art = page.getByTestId('signature-landscape');
+  await expect(art).toBeVisible();
+  await expect(art).toContainText('4,627 signature bytes');
+  // The canvas really painted: sample pixels, most rows must carry green ink.
+  const painted = await page.evaluate(() => {
+    const cv = document.querySelector('.tm-sigart__canvas canvas') as HTMLCanvasElement;
+    const ctx = cv.getContext('2d')!;
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    let hit = 0, total = 0;
+    for (let i = 0; i < d.length; i += 4 * 7) { total++; if (d[i + 3] > 20) hit++; }
+    return { hit, total };
+  });
+  expect(painted.hit).toBeGreaterThan(painted.total * 0.02);
+  // The diagram sits in a browser frame labelled with the real product URL.
+  await expect(page.locator('.tm-browser__url')).toContainText('tillmark.vercel.app');
+  await expect(page.getByTestId('hero-diagram')).toBeVisible();
+  // The proof strip cites the real on-chain paid receipt, not the fixture.
+  const strip = page.getByTestId('proof-strip');
+  await expect(strip).toContainText('0x5605');
+  await expect(strip).toContainText('10,947,271');
+  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0x5605'));
+});
+
 test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {
   // Regression: the old `position: sticky` sidebar scrolled away with the
   // page (sticky never engaged because `overflow-x: hidden` on body broke
