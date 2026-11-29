@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { keccak256 } from 'js-sha3';
 import fixture from './signatureFixture.json';
 
 /** Integration seam (Agent 1 / Agent 2). The default is the live deployed
@@ -14,12 +15,21 @@ export const CONTRACT_ADDRESS =
   '0x404d346148ca754257F6c24e673afA4bd32617B9';
 export const CONTRACT_DEPLOYED =
   CONTRACT_ADDRESS !== '0x0000000000000000000000000000000000000000';
-/** Live test merchant (PoP-proven ML-DSA-87 key, docs/DEPLOY.md). The demo
- *  fixture merchant is a separate demo-only keypair. */
-export const LIVE_MERCHANT = '0x074af037910ae6cd708781df7efcd84d4ed1fd07';
+/** Live test merchant (PoP-proven ML-DSA-87 key, docs/DEPLOY.md).
+ *  Rotated 29 Nov 2026: the previous test merchant key was retired after
+ *  its key file was found in the shared workspace; this is the replacement.
+ *  The demo fixture is signed by this same merchant (its signature is
+ *  public by design — it is bound to one demo invoice only). */
+export const LIVE_MERCHANT = '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f';
+export const LIVE_MERCHANT_BECH32 = 'qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q';
 export const PQC_VERIFY = '0x0000000000000000000000000000000000000a01';
 export const PQC_KEY_STATUS = '0x0000000000000000000000000000000000000a02';
 export const ML_DSA_87_SIG_BYTES = 4627;
+export const ML_DSA_87_PUBKEY_BYTES = 2592;
+/** pay() costs ~590k gas on Diana; 500k runs out of gas before the revert
+ *  reason (observed live). Estimate first, then estimate + 10%; this is
+ *  only the fallback when estimation itself fails. */
+export const PAY_GAS_LIMIT_FALLBACK = 700_000;
 
 export const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 export const HASH_RE = /^0x[0-9a-f]{64}$/;
@@ -47,6 +57,15 @@ export function fromUqor(uqor: bigint): string {
   return frac ? `${whole}.${frac}` : whole.toString();
 }
 
+/* ------------------------------------------------------------------ */
+/* Legacy dashboard body (kept for Dashboard / Landing / CheckPage).  */
+/* NOTE: this shape is NOT what the checkout contract verifies. Its   */
+/* orderIdHash is a bare 64-hex string and there is no orderId, so a  */
+/* legacy link cannot be paid on chain — the contract needs the       */
+/* orderId and keccak256(orderId) == orderIdHash. PayPage refuses to  */
+/* broadcast legacy links and says so. Real pays use the canonical    */
+/* body below (the same shape the CLI signs and the contract parses). */
+/* ------------------------------------------------------------------ */
 export const InvoiceBodySchema = z.object({
   merchant: z.string().regex(ADDRESS_RE, 'merchant must be a lowercase 0x address'),
   payee: z.string().regex(ADDRESS_RE, 'payee must be a lowercase 0x address'),
@@ -58,7 +77,7 @@ export const InvoiceBodySchema = z.object({
 });
 export type InvoiceBody = z.infer<typeof InvoiceBodySchema>;
 
-/** Canonical message — plan spec, byte-exact. Addresses lowercase. */
+/** Legacy display message — plan spec, byte-exact. Addresses lowercase. */
 export function buildInvoiceMessage(body: InvoiceBody, contract = CONTRACT_ADDRESS): string {
   return [
     'tillmark-invoice-v1',
@@ -101,23 +120,200 @@ export function sha256Hex(text: string): Promise<string> {
   );
 }
 
-/** Demo merchant: the fixture key. Labelled DEMO everywhere it is used. */
-export const DEMO_INVOICE: InvoiceBody = {
-  merchant: fixture.merchant as `0x${string}`,
-  payee: fixture.payee as `0x${string}`,
-  amountWei: fixture.amountWei,
+/* ------------------------------------------------------------------ */
+/* Canonical invoice body — the shape the contract parses and the CLI */
+/* signs (packages/shared + contracts/TillmarkCheckout.sol). The     */
+/* message below is byte-identical to the contract's rebuild: the    */
+/* orderIdHash carries its 0x prefix and orderId is bound to it by   */
+/* keccak256(orderId).                                                */
+/* ------------------------------------------------------------------ */
+export const CanonicalInvoiceBodySchema = z.object({
+  version: z.literal('tillmark-invoice-v1'),
+  chainId: z.literal(CHAIN_ID),
+  contract: z.string().regex(ADDRESS_RE),
+  merchant: z.string().regex(ADDRESS_RE),
+  payee: z.string().regex(ADDRESS_RE),
+  amount: z.string().regex(/^(0|[1-9][0-9]*)$/, 'amount must be a decimal uint256 string'),
+  denom: z.literal('uqor'),
+  orderId: z.string().min(1).max(256),
+  orderIdHash: z.string().regex(HASH_RE, 'orderIdHash must be a 0x-prefixed keccak256 hash'),
+  expiryBlock: z.number().int().positive(),
+  nonce: z.string().regex(/^(0|[1-9][0-9]*)$/, 'nonce must be a decimal string'),
+});
+export type CanonicalInvoiceBody = z.infer<typeof CanonicalInvoiceBodySchema>;
+
+export function hexToBytes(hex: string): Uint8Array {
+  const h = hex.startsWith('0x') ? hex.slice(2) : hex;
+  if (h.length % 2 !== 0) throw new Error('hex string has odd length');
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+export function bytesToHex(bytes: Uint8Array): string {
+  return `0x${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+/** keccak256 of a UTF-8 string, lowercase 0x hex. */
+export function keccak256Hex(text: string): string {
+  return `0x${keccak256(text)}`;
+}
+/** keccak256 of raw bytes, lowercase 0x hex. */
+export function keccak256BytesHex(bytes: Uint8Array): string {
+  return bytesToHex(new Uint8Array(keccak256.arrayBuffer(bytes)));
+}
+/** keccak256(utf8(orderId)) — what the contract checks orderId against. */
+export function canonicalOrderIdHash(orderId: string): string {
+  return keccak256Hex(orderId);
+}
+
+/** The canonical message — byte-identical to TillmarkCheckout's rebuild. */
+export function buildCanonicalMessage(body: CanonicalInvoiceBody): string {
+  return [
+    'tillmark-invoice-v1',
+    CHAIN_NAME,
+    String(body.chainId),
+    body.contract.toLowerCase(),
+    body.merchant.toLowerCase(),
+    body.payee.toLowerCase(),
+    body.amount,
+    body.denom,
+    body.orderIdHash.toLowerCase(),
+    String(body.expiryBlock),
+    String(body.nonce),
+  ].join('|');
+}
+
+/** Digest / invoiceHash: keccak256 of the canonical message bytes. */
+export function canonicalInvoiceDigest(body: CanonicalInvoiceBody): string {
+  return keccak256Hex(buildCanonicalMessage(body));
+}
+
+/** Fixed key order for the canonical JSON the contract parses. */
+const CANONICAL_BODY_KEYS = [
+  'version', 'chainId', 'contract', 'merchant', 'payee', 'amount',
+  'denom', 'orderId', 'orderIdHash', 'expiryBlock', 'nonce',
+] as const;
+
+/** Canonical JSON invoice bytes (fixed key order, no whitespace). */
+export function encodeCanonicalInvoiceBody(body: CanonicalInvoiceBody): string {
+  const ordered: Record<string, unknown> = {};
+  for (const k of CANONICAL_BODY_KEYS) ordered[k] = body[k];
+  return JSON.stringify(ordered);
+}
+
+/** Legacy display body for a canonical body (InvoiceReceipt etc.). */
+export function toLegacyBody(body: CanonicalInvoiceBody): InvoiceBody {
+  return {
+    merchant: body.merchant,
+    payee: body.payee,
+    amountWei: body.amount,
+    denom: 'uqor',
+    orderIdHash: body.orderIdHash.slice(2),
+    expiryBlock: body.expiryBlock,
+    nonce: Number(body.nonce),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* QR payload (packages/shared/src/qr.ts): { v, id, url, digest, body }.
+ * The QR/link carries the body + digest + short URL — never the raw
+ * signature. The payer recomputes the digest from the body and compares
+ * it with the QR's digest BEFORE paying; a mismatch means the link was
+ * tampered with and the page refuses to pay.                          */
+/* ------------------------------------------------------------------ */
+export interface QrPayload {
+  v: 1;
+  id: string;
+  url: string;
+  digest: string;
+  body: CanonicalInvoiceBody;
+}
+export const QR_V40_L_CAPACITY_BYTES = 2953;
+
+export function buildQrPayload(args: { id: string; url: string; digest: string; body: CanonicalInvoiceBody }): QrPayload {
+  return { v: 1, id: args.id, url: args.url, digest: args.digest, body: args.body };
+}
+export function encodeQrPayload(payload: QrPayload): string {
+  const s = JSON.stringify(payload);
+  if (new TextEncoder().encode(s).length > QR_V40_L_CAPACITY_BYTES) {
+    throw new Error(`QR payload too large: ${new TextEncoder().encode(s).length} bytes > ${QR_V40_L_CAPACITY_BYTES} (QR v40/L)`);
+  }
+  return s;
+}
+export function decodeQrPayload(s: string): QrPayload {
+  const parsed: unknown = JSON.parse(s);
+  if (
+    typeof parsed !== 'object' || parsed === null ||
+    (parsed as QrPayload).v !== 1 ||
+    typeof (parsed as QrPayload).id !== 'string' ||
+    typeof (parsed as QrPayload).url !== 'string' ||
+    typeof (parsed as QrPayload).digest !== 'string' ||
+    typeof (parsed as QrPayload).body !== 'object'
+  ) throw new Error('invalid Tillmark QR payload');
+  const payload = parsed as QrPayload;
+  payload.body = CanonicalInvoiceBodySchema.parse(payload.body);
+  return payload;
+}
+
+/** Recompute the digest from the received body and compare with the QR.
+ *  Returns { ok: true } only when the digest AND the short id both match
+ *  the body — any rewrite of payee, amount, orderId or expiry fails here,
+ *  before any wallet call. */
+export function verifyQrPayload(payload: QrPayload): { ok: true } | { ok: false; reason: string } {
+  const digest = canonicalInvoiceDigest(payload.body);
+  if (digest.toLowerCase() !== payload.digest.toLowerCase()) {
+    return { ok: false, reason: `digest mismatch: QR says ${payload.digest} but the received body digests to ${digest} — the link was altered after signing` };
+  }
+  if (payload.id !== digest.slice(2, 18)) {
+    return { ok: false, reason: `id mismatch: QR id ${payload.id} is not the digest prefix ${digest.slice(2, 18)}` };
+  }
+  if (payload.body.orderIdHash.toLowerCase() !== canonicalOrderIdHash(payload.body.orderId)) {
+    return { ok: false, reason: 'orderId hash mismatch: keccak256(orderId) does not equal the signed orderIdHash' };
+  }
+  return { ok: true };
+}
+
+export function base64urlEncode(text: string): string {
+  return btoa(unescape(encodeURIComponent(text))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+export function base64urlDecode(s: string): string {
+  return decodeURIComponent(escape(atob(s.replaceAll('-', '+').replaceAll('_', '/'))));
+}
+/** Pay link carrying a QrPayload: /pay/<base64url(QrPayload JSON)>. */
+export function encodePayLink(payload: QrPayload, origin = location.origin): string {
+  return `${origin}/pay/${base64urlEncode(encodeQrPayload(payload))}`;
+}
+export function decodePayLink(id: string): QrPayload {
+  return decodeQrPayload(base64urlDecode(id));
+}
+
+/* ------------------------------------------------------------------ */
+/* Demo invoice — canonical, signed by the live test merchant (the    */
+/* fixture signature is public by design and bound to this one demo   */
+/* invoice only). The demo merchant is registered + PoP-proven on     */
+/* chain, so a demo pay really pays and a swapped-payee demo pay      */
+/* really reverts with "invoice signature does not match".            */
+/* ------------------------------------------------------------------ */
+export const DEMO_CANONICAL: CanonicalInvoiceBody = {
+  version: 'tillmark-invoice-v1',
+  chainId: CHAIN_ID,
+  contract: (fixture.contract as string).toLowerCase(),
+  merchant: (fixture.merchant as string).toLowerCase(),
+  payee: (fixture.payee as string).toLowerCase(),
+  amount: fixture.amount,
   denom: 'uqor',
-  orderIdHash: fixture.orderIdHash,
+  orderId: fixture.orderId,
+  orderIdHash: (fixture.orderIdHash as string).toLowerCase(),
   expiryBlock: fixture.expiryBlock,
-  nonce: fixture.nonce,
+  nonce: String(fixture.nonce),
 };
+/** Legacy-shaped view of the demo, for Dashboard / receipt display. */
+export const DEMO_INVOICE: InvoiceBody = toLegacyBody(DEMO_CANONICAL);
 export const DEMO_MESSAGE = fixture.message;
+export const DEMO_DIGEST = fixture.digest;
 export const DEMO_SIGNATURE_HEX = fixture.signatureHex;
-export const DEMO_PUBKEY_HEX = fixture.publicKeySpkiDerHex;
+export const DEMO_PUBLIC_KEY_HEX = fixture.publicKeyHex;
 export function demoSignatureBytes(): Uint8Array {
-  const bytes = new Uint8Array(DEMO_SIGNATURE_HEX.length / 2);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(DEMO_SIGNATURE_HEX.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
+  return hexToBytes(DEMO_SIGNATURE_HEX);
 }
 
 /* ---------- minimal JSON-RPC (CORS-ok EVM endpoint, no REST needed) ---------- */
@@ -128,8 +324,12 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
   if (!res.ok) throw new Error(`RPC ${res.status}`);
-  const json = (await res.json()) as { result?: unknown; error?: { message: string } };
-  if (json.error) throw new Error(json.error.message);
+  const json = (await res.json()) as { result?: unknown; error?: { message: string; data?: string } };
+  if (json.error) {
+    const err = new Error(json.error.message) as Error & { data?: string };
+    err.data = json.error.data;
+    throw err;
+  }
   return json.result;
 }
 export async function fetchChainId(): Promise<number> {
@@ -140,27 +340,308 @@ export async function fetchBlockNumber(): Promise<number> {
   const r = (await rpc('eth_blockNumber', [])) as string;
   return parseInt(r, 16);
 }
-/** pqcKeyStatus(merchant) -> 4-tuple incl. possessionProven.
- *  NOT YET WIRED: the exact precompile calldata is pinned by Agent 1's
- *  CONTRACT_API.md when it lands. This function deliberately does NOT guess
- *  a selector — callers must show "key status pending contract API" until
- *  then, instead of displaying a fabricated value. */
-export async function fetchKeyStatus(_merchant: string): Promise<{ raw: string | null; possessionProven: boolean | null; pending: true }> {
-  return { raw: null, possessionProven: null, pending: true };
+
+/* ------------------------------------------------------------------ */
+/* pqcKeyStatus — REAL read of the 0x…0a02 precompile.                 */
+/* pqcKeyStatus(address) -> (bool registered, uint8 algorithmId,      */
+/* bytes pubkey, bool possessionProven). The contract requires the     */
+/* return to be at least 160 bytes (a 4-tuple encoding); anything     */
+/* shorter means the precompile is not active.                        */
+/* ------------------------------------------------------------------ */
+export const PQC_KEY_STATUS_SELECTOR = '0x850dfe51';
+export const PAID_EVENT_TOPIC0 = '0x37db9851b6c9a32f8ddcf4734e6526de7c85268ef735f7883ea70dc8a39c9c85';
+export const PAY_SELECTOR = '0x52fb49ce';
+export const PAID_SELECTOR = '0xadd89bb2';
+export const REVERT_SELECTOR = '0x08c379a0';
+
+export interface KeyStatus {
+  raw: string | null;
+  registered: boolean;
+  algorithmId: number | null;
+  pubkeyBytes: number | null;
+  possessionProven: boolean | null;
+  /** False once the chain has answered (or failed); true only while loading. */
+  pending: boolean;
+  error?: string;
 }
 
-/** Fetch a signature for an invoice id from Agent 2's server; demo ids resolve locally. */
+/** Decode a pqcKeyStatus eth_call return. Throws on a short/invalid blob. */
+export function decodeKeyStatus(raw: string): Omit<KeyStatus, 'raw' | 'pending'> {
+  const bytes = hexToBytes(raw);
+  if (bytes.length < 160) throw new Error(`pqcKeyStatus return too short: ${bytes.length} bytes (need >= 160)`);
+  const word = (i: number): bigint => {
+    let v = 0n;
+    for (let j = 0; j < 32; j++) v = (v << 8n) | BigInt(bytes[i * 32 + j]);
+    return v;
+  };
+  const registered = word(0) !== 0n;
+  const algorithmId = Number(word(1) & 0xffn);
+  const offset = Number(word(2));
+  const possessionProven = word(3) !== 0n;
+  if (offset + 32 > bytes.length) throw new Error('pqcKeyStatus return has a bad bytes offset');
+  const len = Number(word(offset / 32));
+  if (offset + 32 + len > bytes.length) throw new Error('pqcKeyStatus return has a bad bytes length');
+  return { registered, algorithmId, pubkeyBytes: len, possessionProven };
+}
+
+export async function fetchKeyStatus(merchant: string): Promise<KeyStatus> {
+  const data = `${PQC_KEY_STATUS_SELECTOR}${'00'.repeat(12)}${merchant.slice(2).toLowerCase()}`;
+  try {
+    const raw = (await rpc('eth_call', [{ to: PQC_KEY_STATUS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') {
+      return { raw, registered: false, algorithmId: null, pubkeyBytes: null, possessionProven: null, pending: false, error: 'pqcKeyStatus precompile returned no data (not active?)' };
+    }
+    const decoded = decodeKeyStatus(raw);
+    return { raw, ...decoded, pending: false };
+  } catch (e) {
+    return { raw: null, registered: false, algorithmId: null, pubkeyBytes: null, possessionProven: null, pending: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Invoice envelopes (server GET /i/<id>): { id, body, signature,    */
+/* message, digest, createdAt }. The signature field is `signature` — */
+/* the old client read `signatureHex` and so never found one.         */
+/* ------------------------------------------------------------------ */
+export interface InvoiceEnvelope {
+  id: string;
+  body: CanonicalInvoiceBody;
+  signature: string;
+  message: string;
+  digest: string;
+  createdAt: string;
+}
+
+export async function fetchInvoiceEnvelope(url: string): Promise<InvoiceEnvelope | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const json = (await res.json()) as Partial<InvoiceEnvelope> & { signatureHex?: string };
+    if (!json.body || typeof json.digest !== 'string') return null;
+    const signature = json.signature ?? json.signatureHex ?? null;
+    if (!signature) return null;
+    const body = CanonicalInvoiceBodySchema.parse(json.body);
+    // The served body must digest to the served digest — otherwise the
+    // server (or the link) is serving a different invoice than signed.
+    if (canonicalInvoiceDigest(body).toLowerCase() !== json.digest.toLowerCase()) return null;
+    return { id: json.id ?? '', body, signature, message: json.message ?? buildCanonicalMessage(body), digest: json.digest, createdAt: json.createdAt ?? '' };
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch a signature for an invoice id from the invoice server. The demo
+ *  id resolves locally from the fixture; a 16-hex short id is fetched as
+ *  /i/<id> under VITE_API_BASE. */
 export async function fetchSignature(id: string): Promise<string | null> {
-  if (id === encodeInvoiceId(DEMO_INVOICE)) return DEMO_SIGNATURE_HEX;
+  if (id === 'demo' || id === encodeInvoiceId(DEMO_INVOICE)) return DEMO_SIGNATURE_HEX;
   const base = import.meta.env.VITE_API_BASE as string | undefined;
   if (!base) return null;
   try {
     const res = await fetch(`${base}/i/${encodeURIComponent(id)}`);
     if (!res.ok) return null;
-    const json = (await res.json()) as { signatureHex?: string };
-    return json.signatureHex ?? null;
+    const json = (await res.json()) as { signature?: string; signatureHex?: string };
+    return json.signature ?? json.signatureHex ?? null;
   } catch {
     return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Real pay: build pay(bytes,bytes) calldata, preflight with eth_call */
+/* (to learn the true revert reason without spending gas), then        */
+/* broadcast with the payer's wallet and wait for the receipt. The    */
+/* result always carries the REAL tx hash and the REAL on-chain       */
+/* outcome — never a locally simulated "paid" / "refused".            */
+/* ------------------------------------------------------------------ */
+function abiWord(value: bigint): string {
+  return value.toString(16).padStart(64, '0');
+}
+function abiBytes(data: Uint8Array): string {
+  const hex = [...data].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const padded = hex.padEnd(Math.ceil(hex.length / 64) * 64, '0');
+  return `${abiWord(BigInt(data.length))}${padded}`;
+}
+/** pay(bytes invoice, bytes signature) calldata, 0x hex. */
+export function buildPayCalldata(invoiceJson: string, signatureHex: string): string {
+  const invoice = new TextEncoder().encode(invoiceJson);
+  const sig = hexToBytes(signatureHex);
+  const headSize = 64;
+  const invoiceSize = 32 + Math.ceil(invoice.length / 32) * 32;
+  const sigOffset = headSize + invoiceSize;
+  return `0x${PAY_SELECTOR.slice(2)}${abiWord(64n)}${abiWord(BigInt(sigOffset))}${abiBytes(invoice)}${abiBytes(sig)}`;
+}
+
+/** Decode an Error(string) revert blob (0x08c379a0…) to its reason. */
+export function decodeRevertReason(data: string): string | null {
+  try {
+    if (!data.startsWith(REVERT_SELECTOR)) return null;
+    const bytes = hexToBytes(data);
+    if (bytes.length < 4 + 32 + 32) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const len = Number(view.getBigUint64(4 + 32 + 24, false));
+    if (4 + 64 + len > bytes.length) return null;
+    return new TextDecoder().decode(bytes.slice(4 + 64, 4 + 64 + len));
+  } catch {
+    return null;
+  }
+}
+
+/** Pull a revert reason out of an eth_call / wallet error, if it has one. */
+export function extractRevertReason(e: unknown): string | null {
+  if (!e || typeof e !== 'object') return null;
+  const err = e as { data?: unknown; message?: string; reason?: string };
+  if (typeof err.data === 'string') {
+    const r = decodeRevertReason(err.data);
+    if (r) return r;
+  }
+  const msg = err.message ?? '';
+  const m = msg.match(/reverted with reason string '([^']+)'/) ?? msg.match(/execution reverted: (.+?)(?:["'\n]|$)/);
+  if (m) return m[1];
+  if (typeof err.reason === 'string' && err.reason) return err.reason;
+  return null;
+}
+
+export interface EthereumProvider {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+}
+export function getEthereum(): EthereumProvider | null {
+  const eth = (window as unknown as { ethereum?: EthereumProvider }).ethereum;
+  return eth ?? null;
+}
+
+/** eth_call preflight for a pay: { ok } or { ok: false, reason }. A network
+ *  failure is { ok: null } — unknown, not a refusal. */
+export async function preflightPay(args: { from: string; data: string; valueWei: bigint }): Promise<{ ok: true } | { ok: false; reason: string } | { ok: null; error: string }> {
+  try {
+    await rpc('eth_call', [{ from: args.from, to: CONTRACT_ADDRESS, data: args.data, value: `0x${args.valueWei.toString(16)}` }, 'latest']);
+    return { ok: true };
+  } catch (e) {
+    const reason = extractRevertReason(e);
+    if (reason) return { ok: false, reason };
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/revert/i.test(msg)) return { ok: false, reason: msg.slice(0, 300) };
+    return { ok: null, error: msg };
+  }
+}
+
+/** Read paid(bytes32) from the checkout contract. */
+export async function fetchPaidOnChain(digest: string): Promise<boolean | null> {
+  try {
+    const data = `${PAID_SELECTOR}${digest.slice(2).padStart(64, '0')}`;
+    const raw = (await rpc('eth_call', [{ to: CONTRACT_ADDRESS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') return null;
+    return BigInt(raw) !== 0n;
+  } catch {
+    return null;
+  }
+}
+
+export interface PayBroadcastResult {
+  hash: string;
+  status: 1 | 0 | null;
+  blockNumber: number | null;
+  revertReason: string | null;
+  paidEvent: boolean;
+}
+
+/**
+ * Broadcast a real pay() to TillmarkCheckout and wait for its receipt.
+ * `broadcastEvenIfReverting` is for the DEMO-malware case: the caller has
+ * already warned the user the tx WILL revert, and wants the real failing
+ * tx hash as proof. For a genuine pay, a preflight revert refuses locally
+ * (no gas burned) instead of broadcasting.
+ */
+export async function broadcastPay(args: {
+  invoiceJson: string;
+  signatureHex: string;
+  valueWei: bigint;
+  digest: string;
+  broadcastEvenIfReverting?: boolean;
+}): Promise<PayBroadcastResult> {
+  const eth = getEthereum();
+  if (!eth) throw new Error('No EVM wallet found in this browser. Install a wallet to send the on-chain payment.');
+  const chainHex = (await eth.request({ method: 'eth_chainId' })) as string;
+  if (parseInt(chainHex, 16) !== CHAIN_ID) {
+    try {
+      await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }] });
+    } catch (e) {
+      const err = e as { code?: number };
+      if (err.code === 4902) {
+        await eth.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: `0x${CHAIN_ID.toString(16)}`,
+            chainName: 'QoreChain Diana Testnet',
+            nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 },
+            rpcUrls: [RPC_URL],
+            blockExplorerUrls: [EXPLORER],
+          }],
+        });
+      } else {
+        throw new Error('Switch your wallet to the QoreChain Diana testnet (chain id 9800) to pay.');
+      }
+    }
+  }
+  const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
+  const from = accounts[0];
+  if (!from) throw new Error('No wallet account available.');
+
+  const data = buildPayCalldata(args.invoiceJson, args.signatureHex);
+  const preflight = await preflightPay({ from, data, valueWei: args.valueWei });
+  if (preflight.ok === false && !args.broadcastEvenIfReverting) {
+    throw Object.assign(new Error(`Refused — ${preflight.reason}`), { revertReason: preflight.reason });
+  }
+  const predictedReason = preflight.ok === false ? preflight.reason : null;
+
+  let gasLimit = BigInt(PAY_GAS_LIMIT_FALLBACK);
+  try {
+    const est = (await eth.request({
+      method: 'eth_estimateGas',
+      params: [{ from, to: CONTRACT_ADDRESS, data, value: `0x${args.valueWei.toString(16)}` }],
+    })) as string;
+    gasLimit = (BigInt(est) * 110n) / 100n;
+  } catch {
+    // Estimation fails exactly when the call would revert (tampered demo):
+    // keep the fallback limit so the revert lands on chain.
+  }
+
+  const hash = (await eth.request({
+    method: 'eth_sendTransaction',
+    params: [{
+      from,
+      to: CONTRACT_ADDRESS,
+      data,
+      value: `0x${args.valueWei.toString(16)}`,
+      gas: `0x${gasLimit.toString(16)}`,
+    }],
+  })) as string;
+
+  // Wait for the receipt on the public RPC (CORS-ok).
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    const receipt = (await rpc('eth_getTransactionReceipt', [hash])) as {
+      status?: string;
+      blockNumber?: string;
+      logs?: { topics?: string[] }[];
+    } | null;
+    if (receipt) {
+      const status = receipt.status === '0x1' ? 1 : receipt.status === '0x0' ? 0 : null;
+      const paidEvent = (receipt.logs ?? []).some(
+        (l) => l.topics && l.topics[0]?.toLowerCase() === PAID_EVENT_TOPIC0 && l.topics[1]?.toLowerCase() === args.digest.toLowerCase(),
+      );
+      return {
+        hash,
+        status,
+        blockNumber: receipt.blockNumber ? parseInt(receipt.blockNumber, 16) : null,
+        revertReason: status === 0 ? (predictedReason ?? 'transaction reverted on chain (no reason returned)') : null,
+        paidEvent,
+      };
+    }
+    if (Date.now() > deadline) {
+      return { hash, status: null, blockNumber: null, revertReason: null, paidEvent: false };
+    }
+    await new Promise((r) => setTimeout(r, 2000));
   }
 }
 

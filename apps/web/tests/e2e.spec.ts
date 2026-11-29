@@ -4,10 +4,22 @@ import { test, expect } from '@playwright/test';
 // so tests fulfil them with canned chain answers (chain 9800, a fixed block).
 // The app itself calls the live RPC in a real browser; curl verified it
 // answers eth_chainId 0x2648 on this machine.
+function keyStatusBlob(): string {
+  // pqcKeyStatus -> (registered=true, algorithmId=1, 2592-byte pubkey, PoP=true).
+  // The pubkey bytes are zeroes here: the page only checks the length.
+  const word = (v: bigint) => v.toString(16).padStart(64, '0');
+  const head = word(1n) + word(1n) + word(128n) + word(1n);
+  const tail = word(2592n) + '00'.repeat(2592);
+  return `0x${head}${tail}`;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route('https://evm-testnet.qore.host/**', async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}') as { method?: string; id?: number };
-    const result = body.method === 'eth_chainId' ? '0x2648' : body.method === 'eth_blockNumber' ? '0x493e00' : '0x';
+    const body = JSON.parse(route.request().postData() ?? '{}') as { method?: string; id?: number; params?: [{ to?: string }] };
+    let result = '0x';
+    if (body.method === 'eth_chainId') result = '0x2648';
+    else if (body.method === 'eth_blockNumber') result = '0x493e00';
+    else if (body.method === 'eth_call' && body.params?.[0]?.to === '0x0000000000000000000000000000000000000a02') result = keyStatusBlob();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result }) });
   });
 });
@@ -33,17 +45,22 @@ test('/app renders merchant dashboard + StartHere', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Merchant — sign an invoice' })).toBeVisible();
 });
 
-test('deep links /pay/demo and /check resolve; DEMO swap shows refusal', async ({ page }) => {
+test('deep links /pay/demo and /check resolve; DEMO swap needs a real wallet broadcast', async ({ page }) => {
   await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('pay-page')).toBeVisible();
   await expect(page.getByTestId('invoice-receipt')).toBeVisible();
   await expect(page.getByTestId('demo-malware-button')).toBeVisible();
+  // The digest line proves the page recomputed the digest from the body.
+  await expect(page.getByText(/recomputed from the received body/)).toBeVisible();
   await page.getByTestId('demo-malware-button').click();
   await expect(page.getByTestId('pay-button')).toBeVisible();
   await page.getByTestId('pay-button').click();
   await expect(page.getByTestId('confirm-approve')).toBeVisible();
   await page.getByTestId('confirm-approve').click();
-  await expect(page.getByText(/Refused — invoice signature does not match payee/)).toBeVisible();
+  // No wallet in the test browser: the real broadcast cannot start, and the
+  // page says so instead of simulating a refusal. With a wallet, the swapped
+  // payee really broadcasts and really reverts on chain (see docs/DEPLOY.md).
+  await expect(page.getByText(/No EVM wallet found in this browser/)).toBeVisible();
   await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('check-page')).toBeVisible();
 });
@@ -109,7 +126,51 @@ test('receipt stats never flash 0: real values on first paint', async ({ page })
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const ledger = page.locator('.tm-ledger');
   await expect(ledger).toContainText('Invoices paid');
-  // snapshot values (3 paid / 2 refused / 5 signed) render immediately,
+  // snapshot values (3 paid / 7 refused / 3 signed) render immediately,
   // so the first cell must already read 3 — never 0.
   await expect(ledger.locator('> div').first()).toContainText('3');
+});
+
+test('receipt stats are stable: first paint already shows 3 / 7 / 3', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const ledger = page.locator('.tm-ledger');
+  const cells = ledger.locator('> div strong');
+  await expect(cells.nth(0)).toContainText('3');
+  await expect(cells.nth(1)).toContainText('7');
+  await expect(cells.nth(2)).toContainText('3');
+  // no drift after the snapshot fetch resolves and the live refetch runs
+  await page.waitForTimeout(4000);
+  await expect(cells.nth(0)).toContainText('3');
+  await expect(cells.nth(1)).toContainText('7');
+  await expect(cells.nth(2)).toContainText('3');
+});
+
+test('hero background is clean cream: no generated image, no splatter', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const bg = await page.evaluate(() => {
+    const el = document.querySelector('.tm-receipt-scroll')!;
+    const cs = getComputedStyle(el);
+    return { image: cs.backgroundImage, color: cs.backgroundColor };
+  });
+  expect(bg.image).not.toContain('url(');
+  expect(bg.image).not.toContain('.webp');
+  expect(bg.color).toBe('rgb(247, 243, 233)');
+});
+
+test('hero node bodies have no dead gap above the seal / PAID stamp', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const gaps = await page.evaluate(() => {
+    const out: Record<string, number> = {};
+    const sign = document.querySelector('[data-testid="hero-node-2"] .tm-hero-node__body')!;
+    const seal = sign.querySelector('.tm-hero-seal, .tm-hero-seal--live')!;
+    const sig = sign.querySelector('.tm-hero-sig')!;
+    out.signSealToSig = sig.getBoundingClientRect().top - seal.getBoundingClientRect().bottom;
+    const paid = document.querySelector('[data-testid="hero-node-4"] .tm-hero-node__body')!;
+    const stamp = paid.querySelector('.tm-hero-paid')!;
+    const table = paid.querySelector('.tm-hero-mini')!;
+    out.paidStampToTable = table.getBoundingClientRect().top - stamp.getBoundingClientRect().bottom;
+    return out;
+  });
+  expect(gaps.signSealToSig).toBeLessThan(60);
+  expect(gaps.paidStampToTable).toBeLessThan(60);
 });

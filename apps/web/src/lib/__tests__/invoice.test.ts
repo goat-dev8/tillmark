@@ -7,8 +7,8 @@ import {
 const BODY = { ...DEMO_INVOICE };
 
 describe('invoice display formatting', () => {
-  it('formats the demo amount as 2.50 QOR', () => {
-    expect(fromWei(BigInt(BODY.amountWei))).toBe('2.5');
+  it('formats the demo amount as 0.01 QOR', () => {
+    expect(fromWei(BigInt(BODY.amountWei))).toBe('0.01');
   });
   it('formats whole wei without a fraction', () => {
     expect(fromWei(1_000_000_000_000_000_000n)).toBe('1');
@@ -62,7 +62,7 @@ describe('zod invoice validation', () => {
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
     expect(buildInvoiceMessage(BODY)).toBe(
-      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|0x8a1f3c2d4e5f60718293a4b5c6d7e8f90a1b2c3d|2500000000000000000|uqor|9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08|12941959|7',
+      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12947067|3990266051',
     );
   });
   it('a swapped payee changes the message (so verification must fail)', () => {
