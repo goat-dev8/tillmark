@@ -36,6 +36,22 @@ export const QOREX_NAME = 'QoreX';
 export const NO_WALLET_ERROR =
   'No EVM wallet found in this browser. Install a wallet to send the on-chain payment.';
 
+/** M14 (29 Nov 2026): a connect whose wallet popup never answers used to
+ *  hang on "Connecting…" forever (observed 40+ minutes: the MetaMask
+ *  notification popup closed without resolving, leaving the request
+ *  pending in the wallet's background; a page reload does not clear
+ *  it). The connect call now times out, says so plainly, and leaves the
+ *  button usable again — the same button is the retry. */
+export const CONNECT_TIMEOUT_MS = 20_000;
+export const CONNECT_TIMEOUT_MESSAGE =
+  'The wallet did not respond within 20 seconds — check the wallet popup (it may be behind this window), unlock your wallet if it is locked, then try again.';
+/** MetaMask code -32002, or the matching message: a request from an
+ *  earlier click is still waiting in the wallet, so a new one is
+ *  refused at once. The fix is in the wallet, not on this page — the
+ *  user answers (or dismisses) the waiting popup, then retries. */
+export const CONNECT_ALREADY_PENDING_MESSAGE =
+  'A wallet request is already waiting — check the wallet popup and answer it (or close it), then try again. Reloading this page does not clear it: the request lives in the wallet.';
+
 /** Human-language errors — the UI never shows a raw wallet error code. */
 export const WALLET_CLOSED_MESSAGE = 'You closed the wallet without connecting. Nothing changed.';
 export const PAY_CLOSED_MESSAGE = 'You closed the wallet without paying. Nothing changed.';
@@ -257,13 +273,22 @@ export async function readChainId(provider: EIP1193Provider): Promise<number | n
 /**
  * Connect: resolve the provider (QoreX first), ask for the account — this
  * opens the wallet approval when needed — and read the chain id.
+ * The account request races a timeout (M14): a wallet popup that never
+ * answers must not leave the page on "Connecting…" forever. The timeout
+ * only settles this call — a request that later resolves in the wallet
+ * changes nothing on the page, and the user retries with the same button.
  */
-export async function connectWallet(provider?: EIP1193Provider): Promise<ConnectedWallet> {
+export async function connectWallet(provider?: EIP1193Provider, timeoutMs = CONNECT_TIMEOUT_MS): Promise<ConnectedWallet> {
   const wallet = provider
     ? { provider, name: detectWalletName(provider), source: 'window-ethereum' as WalletSource, isQoreX: false }
     : await discoverWalletProvider();
   if (!wallet) throw new Error(NO_WALLET_ERROR);
-  const accounts = (await wallet.provider.request({ method: 'eth_requestAccounts' })) as string[];
+  const accounts = (await Promise.race([
+    wallet.provider.request({ method: 'eth_requestAccounts' }),
+    sleep(timeoutMs).then((): never => {
+      throw new Error(CONNECT_TIMEOUT_MESSAGE);
+    }),
+  ])) as string[];
   const address = accounts[0];
   if (!address) throw new Error('No wallet account available.');
   const chainId = await readChainId(wallet.provider);
@@ -338,6 +363,10 @@ export function providerErrorMessage(e: unknown): string {
   if (err?.code === 4001) return WALLET_CLOSED_MESSAGE;
   if (err?.code === 4100) return QOREX_COIN60_ERROR;
   const msg = err?.message ?? '';
+  // M14: a request that is already pending in the wallet (-32002, or the
+  // matching message) is not a generic failure — say where the wait is.
+  if (err?.code === -32002 || /already pending/i.test(msg)) return CONNECT_ALREADY_PENDING_MESSAGE;
+  if (msg === CONNECT_TIMEOUT_MESSAGE) return CONNECT_TIMEOUT_MESSAGE;
   if (/not yet supported/i.test(msg)) return NOT_SUPPORTED_YET_MESSAGE;
   if (msg) return msg;
   return 'The wallet request failed.';

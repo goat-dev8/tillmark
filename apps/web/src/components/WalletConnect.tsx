@@ -270,6 +270,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [state.status, state.isQoreX, patch]);
 
   const connect = useCallback(async (): Promise<ConnectedWallet | null> => {
+    // M14: a second click while a connect is already waiting must not
+    // start a second request — MetaMask refuses it as "already pending"
+    // and the button would hang again.
+    if (stateRef.current.status === 'connecting') return null;
     patch({ status: 'connecting', error: null });
     try {
       const connected = await connectWallet();
@@ -399,7 +403,14 @@ export function WalletConnect({ variant = 'full' }: {
             If MetaMask warns you, choose “Continue at your own risk” → “Connect anyway”, then acknowledge the same warning on the Diana network prompt.
           </p>
         )}
-        {error && <p className="tm-notice" role="alert">{error}</p>}
+        {error && (
+          <p className="tm-notice" role="alert">
+            {error}{' '}
+            <button className="tm-btn tm-btn--sm tm-btn--ghost" type="button" data-testid="wallet-connect-retry-button" onClick={() => void wallet.connect()}>
+              <span>Try again</span>
+            </button>
+          </p>
+        )}
       </div>
     );
   }

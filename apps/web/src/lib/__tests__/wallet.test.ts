@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
+  CONNECT_ALREADY_PENDING_MESSAGE,
+  CONNECT_TIMEOUT_MESSAGE,
   NO_WALLET_ERROR,
   NOT_SUPPORTED_YET_MESSAGE,
   QOREX_RDNS,
@@ -234,6 +236,13 @@ describe('human-language errors (never a raw code)', () => {
   it('a connection failure carries the reason', () => {
     expect(providerErrorMessage(new Error('wallet is locked'))).toBe('wallet is locked');
   });
+  it('an already-pending request (-32002, or the message) says where the wait is', () => {
+    expect(providerErrorMessage({ code: -32002 })).toBe(CONNECT_ALREADY_PENDING_MESSAGE);
+    expect(providerErrorMessage(new Error("Request of type 'wallet_requestPermissions' already pending for origin https://tillmark.vercel.app. Please wait."))).toBe(CONNECT_ALREADY_PENDING_MESSAGE);
+  });
+  it('a connect timeout surfaces the timeout message, not a raw error', () => {
+    expect(providerErrorMessage(new Error(CONNECT_TIMEOUT_MESSAGE))).toBe(CONNECT_TIMEOUT_MESSAGE);
+  });
 });
 
 describe('remembered connection (localStorage, no secret)', () => {
@@ -281,5 +290,13 @@ describe('connectWallet', () => {
     const connected = await connectWallet(p);
     expect(connected.address).toBe(QOREX_ADDR);
     expect(connected.chainId).toBe(9800);
+  });
+
+  it('times out instead of hanging forever when the wallet never answers (M14)', async () => {
+    // A provider whose eth_requestAccounts never settles: the popup that
+    // closed without resolving. The call must reject with the timeout
+    // message in ~50ms, not hang.
+    const hanging: EIP1193Provider = { request: () => new Promise(() => undefined) };
+    await expect(connectWallet(hanging, 50)).rejects.toThrow(CONNECT_TIMEOUT_MESSAGE);
   });
 });
