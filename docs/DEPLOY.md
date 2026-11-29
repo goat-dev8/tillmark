@@ -1,6 +1,33 @@
 # TillmarkCheckout — Diana deployment
 
 - Network: qorechain-diana (EVM chain id 9800). Testnet only; testnet QOR is not money.
+- Contract: `0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`
+- Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
+- Deploy block: 10954801
+- Deploy gas limit: 3245511 — receipt gasUsed: 2704593 (receipt gasUsed is floored at 50% of the gas limit on Diana; see probes)
+- Deployer: `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48`
+- Explorer: https://explore.qore.network/tx/0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c
+- Bytecode verified via `eth_getCode`: 12160 bytes at the address above.
+- Bytecode match (byte-for-byte): `keccak256(eth_getCode)` =
+  `0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9fefd3d` =
+  `keccak256(artifact deployedBytecode)` from the current
+  `contracts/TillmarkCheckout.sol` build (forge, solc 0.8.24, optimizer
+  200 runs, via_ir). Deployed code is identical to the source.
+
+## Live tests
+
+See `script/live_test.mjs` output (recorded at the end of this file,
+under "Live tests (29 Nov 2026, Diana, v2 contract)").
+
+---
+
+# Previous deployment — v1 (superseded 29 Nov 2026)
+
+The v1 contract below is the old deployment. It verifies signatures over the RAW canonical message, has no verify()/registry, and reverts with the string "invoice signature does not match". The v2 contract above replaces it; the v1 record is kept verbatim for audit trail.
+
+# TillmarkCheckout — Diana deployment
+
+- Network: qorechain-diana (EVM chain id 9800). Testnet only; testnet QOR is not money.
 - Contract: `0x404d346148ca754257F6c24e673afA4bd32617B9`
 - Deploy tx: `0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9`
 - Deploy block: 10940770
@@ -141,6 +168,41 @@ Amount per invoice: 0.01 QOR (10,000,000,000,000,000 wei).
 - staticCall expired: invoice expired
 - EXPIRED tx: 0xf1b113ea1b30ce4d956c94a371ed988a5e7cece37a3130191df4c4492da97573 status=0 (expect 0) block=10947278 gasUsed(receipt)=443369
 - explorer: https://explore.qore.network/tx/0xf1b113ea1b30ce4d956c94a371ed988a5e7cece37a3130191df4c4492da97573
+
+Gas note: Diana receipt `gasUsed` is floored at 50% of the gas limit, so
+the receipt numbers above are upper bounds when the limit was loose; the
+`eth_estimateGas` figure is the tighter estimate.
+
+## Live tests (29 Nov 2026, Diana, v2 contract)
+
+Payer: `0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48` (deployer, open EVM window). Merchant: `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`.
+Amount per invoice: 0.01 QOR (10,000,000,000,000,000 wei). Signatures over the PREFIXED bytes; swapped-payee reverts with BadMerchantSignature().
+
+- contract: 0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e
+- merchant: 0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f (payee for the genuine invoice)
+- payer: 0xB9c49f02fBcFaD4390A255F5647410e2E38d0D48 block: 10954818
+- verify() genuine: merchant=0x205efa6971F1FcB6403a65EdC1f6CAFB9BCb826f registered=true possessionProven=true valid=true invoiceHash=0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0
+- invoiceHash: 0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0
+- staticCall genuine: would succeed
+- pay eth_estimateGas: 611067
+- GENUINE PAY tx: 0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267 status=1 block=10954820 gasLimit=672173 gasUsed(receipt)=606066
+- explorer: https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267
+- merchant balance change wei: 10000000000000000 (expect 10000000000000000)
+- paid(invoiceHash) on chain: true
+- Paid event present: true invoiceHash=0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0 merchant=0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f payer=0xb9c49f02fbcfad4390a255f5647410e2e38d0d48
+- staticCall swapped-payee: BadMerchantSignature()
+- SWAPPED-PAYEE tx: 0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b status=0 (expect 0) block=10954822 gasUsed(receipt)=575564
+- explorer: https://explore.qore.network/tx/0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b
+- staticCall replay: invoice already paid
+- REPLAY tx: 0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492 status=0 (expect 0) block=10954826 gasUsed(receipt)=453367
+- explorer: https://explore.qore.network/tx/0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492
+- staticCall expired: invoice expired
+- EXPIRED tx: 0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8 status=0 (expect 0) block=10954829 gasUsed(receipt)=450846
+- explorer: https://explore.qore.network/tx/0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8
+- SHA-256 orderIdHash: 0x1d9cff59be0c873da89ea0b9783c45195a08a3622f760cd3819e373748802a48 (keccak256 would be 0xb8fd317149fd4681dc57f974b42f6271ac25dccce608507d396342d15f1d7e58)
+- staticCall sha256-binding: orderId hash does not match orderId
+- SHA256-BINDING tx: 0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28 status=0 (expect 0) block=10954831 gasUsed(receipt)=356546
+- explorer: https://explore.qore.network/tx/0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28
 
 Gas note: Diana receipt `gasUsed` is floored at 50% of the gas limit, so
 the receipt numbers above are upper bounds when the limit was loose; the

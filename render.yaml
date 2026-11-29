@@ -16,15 +16,16 @@ services:
       - key: INDEXER_URL
         value: https://tillmark-indexer.onrender.com
       # CHECKOUT_ADDRESS: the deployed TillmarkCheckout on Diana
-      # (0x404d346148ca754257f6c24e673afA4bd32617B9, deploy tx
-      # 0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9).
+      # (0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e, deploy tx
+      # 0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c).
       # With it set, /api/invoices/<id>/status can answer from paid() via
       # eth_call even while the indexer service is not deployed yet.
-      # After the v2 redeploy (docs/REDEPLOY_AND_RELAYER.md) this must be
-      # the NEW contract address — the v1 address keeps working for v1
+      # This is the v2 contract (prefixed signatures, verify() +
+      # registry, orderId binding); the superseded v1 address
+      # 0x404d346148ca754257F6c24e673afA4bd32617B9 keeps working for v1
       # (raw-signature) invoices only.
       - key: CHECKOUT_ADDRESS
-        value: "0x404d346148ca754257f6c24e673afa4bd32617b9"
+        value: "0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e"
       # RELAYER_PRIVATE_KEY: the funded relayer account for
       # POST /api/merchant/register (Pattern A: the relayer broadcasts
       # registerMerchant and pays the gas; it can censor but never forge).
