@@ -1,0 +1,135 @@
+/**
+ * Live reads for the /app dashboard — all through the same-origin
+ * proxies (/api/qore-evm, /api/indexer; see vite.config.ts and
+ * vercel.json), so the browser never fetches an external host directly.
+ * Every function is nullable, never throwing: when a live read fails the
+ * dashboard falls back to its recorded snapshot, honestly labelled.
+ *
+ * Verified live 30 Nov 2026 (~00:30 EET): Diana block ~10,993,050;
+ * indexer /health lastScannedBlock 10993015, paidCount 4 (v2 only),
+ * lastError null; demo-003 tx 0x2df33274… block 10988242 status 1 with
+ * the Paid event; paid(demo-003 digest) = true on chain; demo merchant
+ * key registered + PoP-proven (pqcKeyStatus), but NOT in the v2
+ * merchants() registry (registry membership is optional for pay()).
+ */
+import {
+  CONTRACT_ADDRESS,
+  DEMO_CANONICAL,
+  DEMO_SIGNATURE_HEX,
+  PAID_SELECTOR,
+  buildVerifyCalldata,
+  decodeVerifyResult,
+  encodeCanonicalInvoiceBody,
+  fetchSnapshot,
+  type Stats,
+} from './chain';
+
+export const EVM_RPC_URL = '/api/qore-evm';
+export const INDEXER_BASE = '/api/indexer';
+
+export interface PaidRecord {
+  invoiceHash: string;
+  merchant: string;
+  payer: string;
+  /** Amount in wei, decimal string. */
+  amount: string;
+  txHash: string;
+  blockNumber: number;
+  logIndex: number;
+}
+
+export interface IndexerPaid {
+  /** Oldest first. */
+  records: PaidRecord[];
+  lastScannedBlock: number;
+  paidCount: number;
+}
+
+async function rpcViaProxy(method: string, params: unknown[]): Promise<unknown> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(EVM_RPC_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`proxy ${res.status}`);
+    const json = (await res.json()) as { result?: unknown; error?: { message: string } };
+    if (json.error) throw new Error(json.error.message ?? 'RPC error');
+    return json.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Live Diana block number, or null when the RPC does not answer. */
+export async function fetchBlockNumberLive(): Promise<number | null> {
+  try {
+    const r = (await rpcViaProxy('eth_blockNumber', [])) as string;
+    return parseInt(r, 16);
+  } catch {
+    return null;
+  }
+}
+
+/** Live v2 paid list from the indexer, or null when it does not answer.
+ *  The indexer watches the v2 contract only, so this is the v2 paid
+ *  count — the recorded snapshot (7 paid) covers v1 + v2. */
+export async function fetchIndexerPaid(): Promise<IndexerPaid | null> {
+  try {
+    const [paidRes, healthRes] = await Promise.all([
+      fetch(`${INDEXER_BASE}/api/paid`),
+      fetch(`${INDEXER_BASE}/health`),
+    ]);
+    if (!paidRes.ok) return null;
+    const records = (await paidRes.json()) as PaidRecord[];
+    let lastScannedBlock = 0;
+    let paidCount = records.length;
+    if (healthRes.ok) {
+      const h = (await healthRes.json()) as { lastScannedBlock?: number; paidCount?: number };
+      lastScannedBlock = h.lastScannedBlock ?? 0;
+      paidCount = h.paidCount ?? records.length;
+    }
+    return {
+      records: [...records].sort((a, b) => a.blockNumber - b.blockNumber),
+      lastScannedBlock,
+      paidCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Live Checkout.verify() for the demo invoice: true when the demo
+ * signature verifies on chain, false when it does not, null when
+ * verify() is unavailable (RPC down, or the deployed contract predates
+ * verify()). The demo pay landing on chain already proves the
+ * signature verifies; this is the read that shows it live.
+ */
+export async function fetchDemoVerified(): Promise<boolean | null> {
+  try {
+    const data = buildVerifyCalldata(encodeCanonicalInvoiceBody(DEMO_CANONICAL), DEMO_SIGNATURE_HEX);
+    const raw = (await rpcViaProxy('eth_call', [{ to: CONTRACT_ADDRESS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') return null;
+    return decodeVerifyResult(raw).valid;
+  } catch {
+    return null;
+  }
+}
+
+/** Live paid(bytes32) for a digest through the proxy, or null. */
+export async function fetchPaidViaProxy(digest: string): Promise<boolean | null> {
+  try {
+    const data = `${PAID_SELECTOR}${digest.slice(2).padStart(64, '0')}`;
+    const raw = (await rpcViaProxy('eth_call', [{ to: CONTRACT_ADDRESS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') return null;
+    return BigInt(raw) !== 0n;
+  } catch {
+    return null;
+  }
+}
+
+export { fetchSnapshot, type Stats };
