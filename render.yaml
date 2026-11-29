@@ -47,10 +47,16 @@ services:
   # predates the v2 CHECKOUT_ADDRESS above. If /health still shows v1
   # after a redeploy, set CHECKOUT_ADDRESS in the dashboard env vars
   # to the v2 address and redeploy again.
+  # BUILD GOTCHA (29 Nov 2026): the build MUST run `npm ci --include=dev`
+  # — Render sets NODE_ENV=production at build time, and plain `npm ci`
+  # then omits devDependencies (@types/node), so tsc fails with
+  # "Cannot find module 'node:fs'". The first deploy (no env vars set)
+  # succeeded; the two redeploys after NODE_ENV was set both failed in
+  # <35s for exactly this reason. Verified by local repro.
   - type: web
     name: tillmark-indexer
     env: node
-    buildCommand: npm ci && npm run build --workspace=@tillmark/shared && npm run build --workspace=@tillmark/indexer
+    buildCommand: npm ci --include=dev && npm run build --workspace=@tillmark/shared && npm run build --workspace=@tillmark/indexer
     startCommand: node packages/indexer/dist/index.js
     plan: free
     healthCheckPath: /health
