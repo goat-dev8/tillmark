@@ -17,7 +17,7 @@ import {
 const BODY: CanonicalInvoiceBody = {
   version: 'tillmark-invoice-v1',
   chainId: 9800,
-  contract: '0x404d346148ca754257f6c24e673afa4bd32617b9',
+  contract: '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e',
   merchant: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
   payee: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
   amount: '10000000000000000',
@@ -33,7 +33,7 @@ const word = (v: bigint) => v.toString(16).padStart(64, '0');
 describe('prefixedInvoiceMessage — the bytes the key actually signs', () => {
   it('is the signArbitrary prefix + the canonical message', () => {
     expect(prefixedInvoiceMessage(BODY)).toBe(
-      'qorechain-msg-v1|qorechain-diana|tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec|10941817|1',
+      'qorechain-msg-v1|qorechain-diana|tillmark-invoice-v1|qorechain-diana|9800|0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x7c3e81d32e2aedb946f95e2964110d928def636a69e654d056fa97b59430a2ec|10941817|1',
     );
   });
 });

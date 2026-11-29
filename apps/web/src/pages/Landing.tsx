@@ -93,7 +93,7 @@ function Receipt() {
           <HeroDiagram />
         </div>
         <p className="tm-proofstrip" data-testid="proof-strip">
-          Latest paid receipt on Diana — 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db')} target="_blank" rel="noreferrer">0x5605…</a> · block 10,947,271 · same contract, same merchant key, same payee.
+          Latest paid receipt on Diana — 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267')} target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820 · same contract, same merchant key, same payee.
         </p>
       </div>
       <div className="tm-wrap">
@@ -222,7 +222,7 @@ function PayerView() {
     <section className="tm-payer" id="payer">
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2" text="What the payer sees before paying." />
-        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms. The phones below show the genuine pay by the live test merchant on Diana (0.01 QOR, tx 0x5605…, block 10,947,271) — a different invoice from the demo fixture above, signed by the same merchant key.</p>
+        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms. The phones below show the genuine pay by the live test merchant on Diana (0.01 QOR, tx 0xc66d…, block 10,954,820) — a different invoice from the demo fixture above, signed by the same merchant key.</p>
         <div className="tm-payer__pair">
           <motion.div className="tm-phone" data-testid="phone-genuine"
             initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -236,10 +236,10 @@ function PayerView() {
             <dl className="tm-kv">
               <div><dt>Payee</dt><dd className="tm-mono">{shortAddr(LIVE_MERCHANT)}</dd></div>
               <div><dt>Amount</dt><dd>0.01 QOR · testnet</dd></div>
-              <div><dt>Invoice</dt><dd className="tm-mono">1712…d670</dd></div>
+              <div><dt>Invoice</dt><dd className="tm-mono">942e…2cf0</dd></div>
             </dl>
             <span className="tm-phone__btn">Pay 0.01 QOR</span>
-            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db')} target="_blank" rel="noreferrer">0x5605…</a> · block 10,947,271 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267')} target="_blank" rel="noreferrer">0xc66d…</a> · block 10,954,820 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
           <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"
@@ -254,7 +254,7 @@ function PayerView() {
             <dl className="tm-kv">
               <div><dt>Payee</dt><dd className="tm-mono"><s>{shortAddr(LIVE_MERCHANT)}</s> → 0xdead…beef</dd></div>
               <div><dt>Amount</dt><dd>0.01 QOR · testnet</dd></div>
-              <div><dt>Invoice</dt><dd className="tm-mono">1712…d670</dd></div>
+              <div><dt>Invoice</dt><dd className="tm-mono">942e…2cf0</dd></div>
             </dl>
             <span className="tm-phone__btn tm-phone__btn--off">Pay — disabled</span>
             <p className="tm-phone__foot">Refused on screen · on-chain proof: tx <a className="tm-mono" href={explorerTx('0x7df77df3e1102812471a8c961359b4cf1a69a7e29e550cb9091c43e8fafd8fe2')} target="_blank" rel="noreferrer">0x7df7…</a> reverted · block 10,947,273 · paid: 0</p>

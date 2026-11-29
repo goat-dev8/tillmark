@@ -50,7 +50,7 @@ describe('canonical message + digest (must match the contract rebuild)', () => {
   });
   it('encodes the canonical JSON in fixed key order', () => {
     expect(encodeCanonicalInvoiceBody(DEMO_CANONICAL)).toBe(
-      '{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x404d346148ca754257f6c24e673afa4bd32617b9","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"demo-001","orderIdHash":"0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22","expiryBlock":12947067,"nonce":"3990266051"}',
+      '{"version":"tillmark-invoice-v1","chainId":9800,"contract":"0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e","merchant":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","payee":"0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f","amount":"10000000000000000","denom":"uqor","orderId":"demo-001","orderIdHash":"0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22","expiryBlock":12954863,"nonce":"3207232306"}',
     );
   });
   it('the fixture signature is exactly 4,627 bytes and the pubkey 2,592', () => {
@@ -62,7 +62,7 @@ describe('canonical message + digest (must match the contract rebuild)', () => {
 describe('QR payload + digest verification', () => {
   const payload = buildQrPayload({
     id: DEMO_DIGEST.slice(2, 18),
-    url: 'https://example.invalid/i/7b16d56984153e39',
+    url: 'https://example.invalid/i/8dc0ffd431da6302',
     digest: DEMO_DIGEST,
     body: DEMO_CANONICAL,
   });

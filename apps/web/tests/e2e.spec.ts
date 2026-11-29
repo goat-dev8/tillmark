@@ -104,7 +104,7 @@ test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => 
   await expect(page.locator('.tm-hero-flow__label').nth(1)).toContainText('pqcVerify');
   // Paid card names the recorded block honestly
   await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 29 Nov 2026');
-  await expect(page.getByTestId('hero-node-4')).toContainText('585,901');
+  await expect(page.getByTestId('hero-node-4')).toContainText('606,066');
 });
 
 test('dashboard shows Copy message to sign on first load', async ({ page }) => {
@@ -138,7 +138,7 @@ test('/check verifies the real demo digest (keccak256, not SHA-256)', async ({ p
   await page.getByRole('button', { name: 'Try the demo invoice digest' }).click();
   await expect(page.getByTestId('check-result')).toBeVisible();
   await expect(page.getByTestId('check-result')).toContainText('keccak256 of the canonical message');
-  await expect(page.getByTestId('check-result')).toContainText('0x7b16d56984153e39c41af802c709ae10b56a56e5b5df2b59add89797ae0b7872');
+  await expect(page.getByTestId('check-result')).toContainText('0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e');
 });
 
 test('payer phones are real device frames with notch + status bar', async ({ page }) => {
@@ -273,7 +273,7 @@ test('dashboard: demo pay link is truncated, block note is spaced text', async (
   // with the same class above the form.
   const note = await page.locator('form[aria-label="Create invoice"] .tm-form__note').first().textContent();
   expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
-  await expect(panel).toContainText('Demo expiry is block 12,947,067');
+  await expect(panel).toContainText('Demo expiry is block 12,954,863');
 });
 
 test('hero art: signature landscape is painted from the real signature, inside a browser frame', async ({ page }) => {
@@ -296,9 +296,9 @@ test('hero art: signature landscape is painted from the real signature, inside a
   await expect(page.getByTestId('hero-diagram')).toBeVisible();
   // The proof strip cites the real on-chain paid receipt, not the fixture.
   const strip = page.getByTestId('proof-strip');
-  await expect(strip).toContainText('0x5605');
-  await expect(strip).toContainText('10,947,271');
-  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0x5605'));
+  await expect(strip).toContainText('0xc66d');
+  await expect(strip).toContainText('10,954,820');
+  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0xc66d'));
 });
 
 test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {

@@ -70,7 +70,7 @@ describe('RLP (Ethereum Yellow Paper vectors)', () => {
 });
 
 describe('legacy EIP-155 signing', () => {
-  const TO = '0x404d346148ca754257f6c24e673afa4bd32617b9';
+  const TO = '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e';
   async function vectorKey(): Promise<Uint8Array> {
     // The vector seed's coin-60 private key, derived in the test through the
     // same public BIP-32 path the wallet uses — no hardcoded secret.
@@ -150,7 +150,7 @@ describe('browser EIP-1193 provider (mocked RPC)', () => {
     expect(await provider.request({ method: 'eth_chainId' })).toBe('0x2648');
     const hash = await provider.request({
       method: 'eth_sendTransaction',
-      params: [{ from: VECTOR_EVM, to: '0x404d346148ca754257f6c24e673afa4bd32617b9', value: '0x2386f26fc10000', data: '0x1234' }],
+      params: [{ from: VECTOR_EVM, to: '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e', value: '0x2386f26fc10000', data: '0x1234' }],
     });
     expect(hash).toBe('0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(sentRaw).toHaveLength(1);
@@ -163,7 +163,7 @@ describe('browser EIP-1193 provider (mocked RPC)', () => {
     const provider = createBrowserProvider(VECTOR_MNEMONIC, addresses);
     await expect(provider.request({
       method: 'eth_sendTransaction',
-      params: [{ from: '0x0000000000000000000000000000000000000001', to: '0x404d346148ca754257f6c24e673afa4bd32617b9', value: '0x0', data: '0x' }],
+      params: [{ from: '0x0000000000000000000000000000000000000001', to: '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e', value: '0x0', data: '0x' }],
     })).rejects.toThrow(/only send from its own address/);
   });
 });

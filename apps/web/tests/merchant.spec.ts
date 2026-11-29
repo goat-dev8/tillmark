@@ -23,7 +23,7 @@ function emptyMerchantsBlob(): string {
 
 const QOREX_ADDRESS = '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f';
 const QOREX_BECH32 = 'qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q';
-const CONTRACT = '0x404d346148ca754257f6c24e673afa4bd32617b9';
+const CONTRACT = '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e';
 
 function installFakeQorex() {
   return `

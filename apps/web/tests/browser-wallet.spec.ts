@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 // broadcastPay code path — it does NOT prove Diana accepts a plain
 // transaction from a fresh account live; that still needs a funded live test.
 const MERCHANT = '205efa6971f1fcb6403a65edc1f6cafb9bcb826f';
-const DEMO_DIGEST = '0x7b16d56984153e39c41af802c709ae10b56a56e5b5df2b59add89797ae0b7872';
+const DEMO_DIGEST = '0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e';
 const PAID_TOPIC0 = '0x37db9851b6c9a32f8ddcf4734e6526de7c85268ef735f7883ea70dc8a39c9c85';
 const FAKE_TX = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 

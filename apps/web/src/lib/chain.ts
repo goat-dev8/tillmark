@@ -12,7 +12,7 @@ export const RPC_URL = import.meta.env.VITE_RPC_URL ?? 'https://evm-testnet.qore
 export const EXPLORER = 'https://explore.qore.network';
 export const CONTRACT_ADDRESS =
   (import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined) ??
-  '0x404d346148ca754257F6c24e673afA4bd32617B9';
+  '0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e';
 export const CONTRACT_DEPLOYED =
   CONTRACT_ADDRESS !== '0x0000000000000000000000000000000000000000';
 /** Live test merchant (PoP-proven ML-DSA-87 key, docs/DEPLOY.md).
@@ -34,7 +34,7 @@ export const SIGN_ARBITRARY_PREFIX = 'qorechain-msg-v1|qorechain-diana|';
 export const MERCHANT_REGISTRATION_VERSION = 'tillmark:merchant';
 /** Longest merchant name the registry accepts, in bytes. */
 export const MAX_MERCHANT_NAME_BYTES = 64;
-/** pay() costs ~590k gas on Diana; 500k runs out of gas before the revert
+/** pay() costs ~611k gas on Diana; 500k runs out of gas before the revert
  *  reason (observed live). Estimate first, then estimate + 10%; this is
  *  only the fallback when estimation itself fails. */
 export const PAY_GAS_LIMIT_FALLBACK = 700_000;

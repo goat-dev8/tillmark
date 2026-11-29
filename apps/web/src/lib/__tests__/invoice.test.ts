@@ -64,7 +64,7 @@ describe('zod invoice validation', () => {
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
     expect(buildInvoiceMessage(BODY)).toBe(
-      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12947067|3990266051',
+      'tillmark-invoice-v1|qorechain-diana|9800|0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12954863|3207232306',
     );
   });
   it('the legacy rebuild is byte-identical to the signed fixture message', () => {
@@ -92,14 +92,14 @@ describe('dashboard-created invoices are canonical (keccak orderIdHash)', () => 
     return CanonicalInvoiceBodySchema.parse({
       version: 'tillmark-invoice-v1',
       chainId: 9800,
-      contract: '0x404d346148ca754257f6c24e673afa4bd32617b9',
+      contract: '0x52c2aea7f7ef598801f27d8b2f2ffefff9f5664e',
       merchant: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
       payee: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
       amount: '10000000000000000',
       denom: 'uqor',
       orderId,
       orderIdHash: canonicalOrderIdHash(orderId),
-      expiryBlock: 12947067,
+      expiryBlock: 12954863,
       nonce: '12345',
     });
   }
