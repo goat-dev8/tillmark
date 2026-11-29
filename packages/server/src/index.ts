@@ -60,6 +60,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import {
+  createPublicClient,
   createWalletClient,
   decodeFunctionResult,
   defineChain,
@@ -484,7 +485,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       try {
-        const receipt = await relayer.waitForTransactionReceipt({
+        // waitForTransactionReceipt is a public-client action; a
+        // WalletClient does not have it (viem 2.x typing — this was the
+        // TS2339 that failed every Render build since 06:09).
+        const publicClient = createPublicClient({
+          chain: DIANA_CHAIN,
+          transport: http(RPC_URL),
+        });
+        const receipt = await publicClient.waitForTransactionReceipt({
           hash: txHash as `0x${string}`,
           timeout: 120_000,
         });
