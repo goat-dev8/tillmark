@@ -1,0 +1,125 @@
+import { motion, useReducedMotion } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import { QrCode } from './QrCode';
+import { DEMO_INVOICE, encodeInvoiceId } from '../lib/chain';
+
+/**
+ * HeroDiagram — the Tillmark mechanism as a living node-and-line diagram,
+ * built from the real artefacts (not a stock illustration):
+ *   Invoice → Sign (ML-DSA-87 + wax seal) → Verify (pqcVerify) → Paid,
+ * plus the tampered branch where a swapped payee is stamped REVERTED.
+ * Own code: HTML nodes + SVG connectors with marching dashes, transform /
+ * opacity only for motion, static final state under reduced motion.
+ * Taste/Hallmark: one hero moment, real product UI, no empty frames.
+ */
+function NodeCard({ n, title, sub, children }: {
+  n: number; title: string; sub: string; children: React.ReactNode;
+}) {
+  const still = useReducedMotion();
+  return (
+    <motion.div className="tm-hero-node" data-testid={`hero-node-${n}`}
+      initial={still ? false : { opacity: 0, y: 26 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.15 + n * 0.16 }}>
+      <span className="tm-hero-node__num" aria-hidden>{n}</span>
+      <h3>{title}</h3>
+      <p className="tm-hero-node__sub">{sub}</p>
+      <div className="tm-hero-node__body">{children}</div>
+    </motion.div>
+  );
+}
+
+function MarchingConnector({ label }: { label: string }) {
+  const still = useReducedMotion();
+  return (
+    <div className="tm-hero-flow__link" aria-hidden="true">
+      <svg viewBox="0 0 64 24" preserveAspectRatio="none" className="tm-hero-flow__line">
+        <line x1="2" y1="12" x2="62" y2="12" className={still ? 'tm-hero-flow__dash tm-hero-flow__dash--still' : 'tm-hero-flow__dash'} />
+      </svg>
+      <span className="tm-hero-flow__dot" />
+      <span className="tm-hero-flow__label">{label}</span>
+    </div>
+  );
+}
+
+function MiniSeal() {
+  const still = useReducedMotion();
+  return (
+    <motion.svg viewBox="0 0 120 120" className="tm-hero-seal" aria-hidden="true"
+      initial={still ? false : { opacity: 0, scale: 0.6, rotate: -16 }}
+      animate={{ opacity: 1, scale: 1, rotate: -8 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 15, delay: 0.75 }}>
+      <defs>
+        <path id="tm-hero-seal-ring" d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0" fill="none" />
+      </defs>
+      <circle cx="60" cy="60" r="58" fill="#0B6B4B" />
+      <circle cx="60" cy="60" r="47" fill="none" stroke="#FFFDF6" strokeWidth="1" strokeDasharray="2 3" />
+      <text fill="#FFFDF6" fontSize="10" fontWeight="700" letterSpacing="2.6">
+        <textPath href="#tm-hero-seal-ring">TILLMARK · ML-DSA-87 · SIGNED ·</textPath>
+      </text>
+      <motion.path d="M48 61 l8 8 l16 -18" fill="none" stroke="#FFFDF6" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+        pathLength={1} strokeDasharray="1 1" initial={still ? false : { strokeDashoffset: 1 }} animate={{ strokeDashoffset: 0 }}
+        transition={{ duration: 0.45, delay: 1.05 }} />
+    </motion.svg>
+  );
+}
+
+export function HeroDiagram() {
+  const still = useReducedMotion();
+  const demoUrl = `${location.origin}/pay/${encodeInvoiceId(DEMO_INVOICE)}`;
+  return (
+    <div className="tm-hero-stage" data-testid="hero-diagram">
+      <p className="tm-hero-stage__caption">The whole mechanism, live on the page — no stock art.</p>
+      <div className="tm-hero-flow" role="img" aria-label="Invoice, signed with an ML-DSA-87 key, verified on chain by pqcVerify, then paid. A tampered invoice with a swapped payee is reverted.">
+        <NodeCard n={1} title="Invoice" sub="Merchant writes the body">
+          <dl className="tm-hero-mini">
+            <div><dt>Payee</dt><dd className="tm-mono">0x8a1f…2c3d</dd></div>
+            <div><dt>Amount</dt><dd>2.50 QOR</dd></div>
+            <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+          </dl>
+          <QrCode value={demoUrl} size={72} />
+        </NodeCard>
+        <MarchingConnector label="4,627-byte sig" />
+        <NodeCard n={2} title="Sign" sub="ML-DSA-87 key, PoP-proven">
+          <MiniSeal />
+          <p className="tm-hero-mini__note">2,592-byte public key<br />possessionProven: <b>true</b></p>
+        </NodeCard>
+        <MarchingConnector label="pqcVerify" />
+        <NodeCard n={3} title="Verify" sub="Checkout rebuilds the message">
+          <svg viewBox="0 0 40 40" className="tm-hero-check" aria-hidden="true">
+            <circle cx="20" cy="20" r="17" className="tm-check__track" />
+            <motion.circle cx="20" cy="20" r="17" className="tm-check__ring" pathLength={1} strokeDasharray="1 1"
+              initial={still ? false : { strokeDashoffset: 1 }} animate={{ strokeDashoffset: 0 }}
+              transition={{ duration: 0.7, delay: 1.15, ease: [0.65, 0, 0.35, 1] }} style={{ rotate: -90, transformOrigin: '50% 50%' }} />
+            <motion.path d="M12.5 20.5 18 26l10-11" className="tm-check__tick" pathLength={1} strokeDasharray="1 1"
+              initial={still ? false : { strokeDashoffset: 1 }} animate={{ strokeDashoffset: 0 }}
+              transition={{ duration: 0.4, delay: 1.7 }} />
+          </svg>
+          <p className="tm-mono tm-hero-mini__note">pqcVerify(pk, sig, msg)<br />→ <b>true</b></p>
+        </NodeCard>
+        <MarchingConnector label="only then" />
+        <NodeCard n={4} title="Paid" sub="Transfer + Paid event">
+          <p className="tm-hero-paid">PAID</p>
+          <p className="tm-hero-mini__note">Paid event emitted<br />tx <span className="tm-mono">0x99b1…</span> · block 10,940,869</p>
+        </NodeCard>
+      </div>
+      <motion.div className="tm-hero-tamper"
+        initial={still ? false : { opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.4 }}
+        transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}>
+        <div className="tm-hero-tamper__card">
+          <p><strong>Same invoice — one address changed</strong></p>
+          <p className="tm-mono">Payee <s>0x8a1f…2c3d</s> → <span className="tm-hero-tamper__dead">0xdead…beef</span></p>
+          <p className="tm-mono tm-hero-tamper__log">pqcVerify(pk, sig, msg) → <b>false</b><br />revert: invoice signature does not match payee<br />transfer: never reached · paid: 0</p>
+        </div>
+        <motion.span className="tm-hero-tamper__stamp" aria-hidden="true"
+          initial={still ? false : { opacity: 0, scale: 1.6, rotate: 10 }}
+          whileInView={{ opacity: 1, scale: 1, rotate: 6 }}
+          viewport={{ once: true, amount: 0.6 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 14, delay: 0.25 }}>REVERTED</motion.span>
+        <Link className="tm-btn tm-btn--light tm-btn--sm" to="/pay/demo"><span>Try the swap yourself</span></Link>
+      </motion.div>
+    </div>
+  );
+}

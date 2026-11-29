@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { Count, Rise, Tag, TmIcon } from '../components/bits';
 import { ByteField } from '../components/ByteField';
+import { HeroDiagram } from '../components/HeroDiagram';
 import { QrCode } from '../components/QrCode';
 import { Nav } from '../components/Nav';
 import { useChainStatus, useStats } from '../lib/api';
@@ -81,6 +82,9 @@ function Receipt() {
           <Tag kind={CONTRACT_DEPLOYED ? 'LIVE' : 'RECORDED'} title={CONTRACT_DEPLOYED ? 'Contract live on Diana' : 'Demo invoice, recorded fixture'} />
           <span>Testnet only · qorechain-diana · chain 9800 · testnet QOR is not money.</span>
         </p>
+      </div>
+      <div className="tm-wrap">
+        <HeroDiagram />
       </div>
       <div className="tm-wrap">
         <div className="tm-receipt-paper" data-testid="receipt">
@@ -193,7 +197,77 @@ function ProofWall() {
           <Link key={h} to="/check" className="tm-proof__chip tm-mono" title="Open the verifier">{shortHash(`0x${h}`)} · sig bytes {i * 32}–{(i + 1) * 32}</Link>
         ))}
       </div>
-      <p className="tm-wrap tm-proof__note">Signature fixture: <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> <Tag kind="RECORDED" title="Generated 29 Nov 2026 with Node 24 crypto, ML-DSA-87" /> · 1 keypair, 1 signature, verified in Node before commit.</p>
+      <p className="tm-wrap tm-proof__note">Signature fixture:{' '}<span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> <Tag kind="RECORDED" title="Generated 29 Nov 2026 with Node 24 crypto, ML-DSA-87" /> · 1 keypair, 1 signature, verified in Node before commit.</p>
+    </section>
+  );
+}
+
+/** What the payer sees — two phone frames, same invoice: the genuine
+ *  pay screen next to the swapped one. Composition: twin devices, not
+ *  another card row. */
+function PayerView() {
+  const still = useReducedMotion();
+  return (
+    <section className="tm-payer" id="payer">
+      <div className="tm-wrap">
+        <Rise as="h2" className="tm-h2" text="What the payer sees before paying." />
+        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms.</p>
+        <div className="tm-payer__pair">
+          <motion.div className="tm-phone" data-testid="phone-genuine"
+            initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}>
+            <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
+            <p className="tm-phone__ok">✓ Merchant key verified · possessionProven</p>
+            <dl className="tm-kv">
+              <div><dt>Payee</dt><dd className="tm-mono">0x8a1f…2c3d</dd></div>
+              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
+              <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+            </dl>
+            <span className="tm-phone__btn">Pay 2.50 QOR</span>
+            <p className="tm-phone__foot">Paid event · tx 0x99b1… · block 10,940,869</p>
+          </motion.div>
+          <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"
+            initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}>
+            <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
+            <p className="tm-phone__bad">✕ Signature does not match payee</p>
+            <dl className="tm-kv">
+              <div><dt>Payee</dt><dd className="tm-mono"><s>0x8a1f…2c3d</s> → 0xdead…beef</dd></div>
+              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
+              <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+            </dl>
+            <span className="tm-phone__btn tm-phone__btn--off">Pay — disabled</span>
+            <p className="tm-phone__foot">Reverted before any transfer · paid: 0</p>
+          </motion.div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A signature, not a link — comparison table. Composition: a ruled
+ *  ledger table, not cards. */
+function SignedVsLink() {
+  const rows: [string, string, string][] = [
+    ['Payee', 'Locked inside the signed message', 'Anyone can rewrite the link'],
+    ['Verification', 'Checked on chain before paying', 'You trust whoever sent it'],
+    ['On a swap', 'Reverts — money never moves', 'Money moves to the scammer'],
+    ['Receipt', 'A Paid event on Diana', 'A screenshot, if you took one'],
+  ];
+  return (
+    <section className="tm-compare" id="compare">
+      <div className="tm-wrap">
+        <Rise as="h2" className="tm-h2" text="A signature, not a link." />
+        <p className="tm-lead">QoreX pay links are signed secp256k1-only — the format is undocumented, so a dApp cannot verify one itself. Tillmark signs the whole invoice with the merchant's ML-DSA-87 key and the checkout verifies it on chain.</p>
+        <table className="tm-compare__table">
+          <thead><tr><th scope="col"></th><th scope="col">Tillmark signed invoice</th><th scope="col">Plain pay link</th></tr></thead>
+          <tbody>
+            {rows.map(([k, good, bad]) => (
+              <tr key={k}><th scope="row">{k}</th><td><span className="tm-compare__yes" aria-hidden>✓</span> {good}</td><td><span className="tm-compare__no" aria-hidden>✕</span> {bad}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -212,6 +286,8 @@ export function Landing() {
       <main>
         <Receipt />
         <CheckoutFlow />
+        <PayerView />
+        <SignedVsLink />
         <ProofWall />
         <Suspense fallback={<div aria-hidden style={{ minHeight: 320 }} />}>
           <ExpandingCtaLazy />

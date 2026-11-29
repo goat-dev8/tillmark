@@ -251,3 +251,84 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-btn::before { transition: none; }
   html { scroll-behavior: auto; }
 }
+
+/* ---- Hero: generated paper/ink backdrop + living mechanism diagram ---- */
+.tm-receipt-scroll {
+  background-image: linear-gradient(rgba(247, 243, 233, 0.86), rgba(247, 243, 233, 0.93)), url('/tillmark-hero-bg.webp');
+  background-size: cover; background-position: center 30%;
+}
+.tm-hero-stage { background: var(--tm-stage); color: var(--tm-surface); border-radius: 20px; margin: 44px 0 8px; padding: 28px 28px 24px; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); }
+.tm-hero-stage__caption { margin: 0 0 20px; font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #CFC8BC; }
+.tm-hero-flow { display: grid; grid-template-columns: 1fr 64px 1fr 64px 1fr 64px 1fr; gap: 0; align-items: stretch; }
+.tm-hero-node { position: relative; display: flex; flex-direction: column; background: rgba(255, 253, 246, 0.06); border: 1px solid rgba(255, 253, 246, 0.25); border-radius: 16px; padding: 18px 16px 16px; }
+.tm-hero-node__num { position: absolute; top: -13px; left: 16px; width: 26px; height: 26px; border-radius: 50%; background: var(--tm-tillbright); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.tm-hero-node h3 { margin: 4px 0 2px; font-size: 1.05rem; color: var(--tm-surface); }
+.tm-hero-node__sub { margin: 0 0 12px; font-size: 13px; color: #CFC8BC; }
+.tm-hero-node__body { display: grid; gap: 10px; justify-items: center; align-content: center; flex: 1; text-align: center; }
+.tm-hero-mini { display: grid; gap: 6px; margin: 0; width: 100%; text-align: left; }
+.tm-hero-mini > div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed rgba(255, 253, 246, 0.25); padding-bottom: 6px; font-size: 13px; }
+.tm-hero-mini dt { color: #CFC8BC; }
+.tm-hero-mini dd { margin: 0; }
+.tm-hero-mini__note { font-size: 13px; color: #CFC8BC; margin: 0; line-height: 1.6; }
+.tm-hero-mini__note b { color: var(--tm-surface); }
+.tm-hero-seal { width: 96px; height: 96px; }
+.tm-hero-check { width: 64px; height: 64px; }
+.tm-hero-paid { margin: 0; font: 900 22px Archivo, system-ui, sans-serif; letter-spacing: 0.14em; color: #7CF2B8; border: 2px solid #7CF2B8; border-radius: 8px; padding: 6px 14px; transform: rotate(-3deg); }
+.tm-hero-flow__link { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; }
+.tm-hero-flow__line { width: 100%; height: 24px; }
+.tm-hero-flow__dash { fill: none; stroke: var(--tm-tillbright); stroke-width: 2; stroke-dasharray: 6 6; animation: tm-march 1.1s linear infinite; }
+.tm-hero-flow__dash--still { animation: none; }
+@keyframes tm-march { to { stroke-dashoffset: -24; } }
+.tm-hero-flow__dot { position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #7CF2B8; animation: tm-pulse 1.8s infinite; }
+.tm-hero-flow__label { position: absolute; top: calc(50% + 16px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-family: "IBM Plex Mono", monospace; font-size: 10px; color: #CFC8BC; background: var(--tm-stage); padding: 2px 6px; border-radius: 4px; z-index: 2; }
+.tm-hero-tamper { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; border-top: 1px dashed rgba(255, 253, 246, 0.3); margin-top: 28px; padding-top: 22px; }
+.tm-hero-tamper__card { flex: 1 1 420px; }
+.tm-hero-tamper__card p { margin: 4px 0; font-size: 14px; }
+.tm-hero-tamper__dead { color: #F2A19C; }
+.tm-hero-tamper__log { color: #CFC8BC; font-size: 12px; line-height: 1.7; }
+.tm-hero-tamper__log b { color: #F2A19C; }
+.tm-hero-tamper__stamp { border: 2px solid var(--tm-stamp); color: #F2A19C; border-radius: 6px; padding: 4px 12px; font: 800 13px Archivo, system-ui, sans-serif; letter-spacing: 0.14em; }
+
+/* ---- Payer view: twin phone frames ---- */
+.tm-payer { padding: 90px 0; background: var(--tm-surface); }
+.tm-payer__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 860px; margin: 40px auto 0; }
+.tm-phone { border: 1.5px solid var(--tm-ink); border-radius: 28px; padding: 20px; background: var(--tm-paper); box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); }
+.tm-phone__bar { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--tm-muted); margin: 0 0 12px; }
+.tm-phone__ok { background: #D8F3E3; border: 1.5px solid var(--tm-till); border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600; margin: 0 0 14px; }
+.tm-phone__bad { background: #FDECEA; border: 1.5px solid var(--tm-stamp); color: var(--tm-stamp); border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600; margin: 0 0 14px; }
+.tm-phone__btn { display: block; text-align: center; background: var(--tm-till); color: #fff; border-radius: 999px; padding: 12px; font-weight: 700; margin-top: 16px; }
+.tm-phone__btn--off { background: rgba(27, 24, 21, 0.35); }
+.tm-phone__foot { font-size: 13px; color: var(--tm-muted); margin: 12px 0 0; }
+.tm-phone--bad { border-color: var(--tm-stamp); }
+
+/* ---- Signed vs link: ruled ledger table ---- */
+.tm-compare { padding: 90px 0; }
+.tm-compare__table { width: 100%; border-collapse: collapse; margin-top: 36px; background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 16px; overflow: hidden; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); }
+.tm-compare__table th, .tm-compare__table td { text-align: left; padding: 16px 18px; border-bottom: 1px dashed rgba(27, 24, 21, 0.3); vertical-align: top; }
+.tm-compare__table thead th { background: var(--tm-stage); color: var(--tm-surface); border-bottom: none; }
+.tm-compare__table tbody tr:last-child th, .tm-compare__table tbody tr:last-child td { border-bottom: none; }
+.tm-compare__table tbody th { white-space: nowrap; }
+.tm-compare__yes { color: var(--tm-till); font-weight: 900; }
+.tm-compare__no { color: var(--tm-stamp); font-weight: 900; }
+
+/* ---- Dashboard: at-a-glance status strip ---- */
+.tm-dash-status { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 28px 0 8px; }
+.tm-dash-status > div { background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 14px; padding: 14px 16px; }
+.tm-dash-status span { display: block; font-family: "IBM Plex Mono", monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--tm-muted); margin-bottom: 6px; }
+.tm-dash-status strong { font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
+.tm-dash-status p { margin: 4px 0 0; font-size: 13px; color: var(--tm-muted); }
+
+@media (max-width: 900px) {
+  .tm-hero-flow { grid-template-columns: 1fr; }
+  .tm-hero-flow__link { min-height: 64px; }
+  .tm-hero-flow__line { transform: rotate(90deg); width: 64px; height: 24px; }
+  .tm-hero-node { min-height: 0; }
+  .tm-hero-stage { padding: 22px 18px; }
+  .tm-payer__pair { grid-template-columns: 1fr; }
+  .tm-dash-status { grid-template-columns: 1fr 1fr; }
+  .tm-compare__table { display: block; overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-hero-flow__dash { animation: none; }
+  .tm-hero-flow__dot { animation: none; }
+}

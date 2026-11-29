@@ -5,7 +5,7 @@ import { StartHere, type StartState } from '../components/StartHere';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
-import { CONTRACT_DEPLOYED, InvoiceBodySchema, buildInvoiceMessage, encodeInvoiceId, fromWei, sha256Hex, toWei, type InvoiceBody } from '../lib/chain';
+import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, InvoiceBodySchema, buildInvoiceMessage, encodeInvoiceId, explorerAddress, fromWei, sha256Hex, toWei, type InvoiceBody } from '../lib/chain';
 import { DEMO_INVOICE } from '../lib/chain';
 
 const FormSchema = z.object({
@@ -28,6 +28,7 @@ export function Dashboard() {
   const [current, setCurrent] = useState<InvoiceBody | null>(null);
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
   const [copied, setCopied] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState(false);
   const [blockNow, setBlockNow] = useState<number | null>(null);
   useEffect(() => {
     fetch('https://evm-testnet.qore.host', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }) })
@@ -72,6 +73,12 @@ export function Dashboard() {
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
       <p className="tm-lead">Create the invoice body here. Signing happens in your own signer (CLI or companion) — this page never asks for a secret. There is no key input field anywhere in this app, by design.</p>
+      <div className="tm-dash-status" data-testid="dash-status" role="status">
+        <div><span>Checkout contract</span><strong>{CONTRACT_DEPLOYED ? 'Live' : 'Not deployed'}</strong><p><a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS.slice(0, 10)}…{CONTRACT_ADDRESS.slice(-4)}</a></p></div>
+        <div><span>Diana block</span><strong>{blockNow?.toLocaleString() ?? '—'}</strong><p>{blockNow ? 'Live from Diana RPC' : 'RPC unreachable — using recorded block'}</p></div>
+        <div><span>Invoices on this device</span><strong>{saved.length}</strong><p>Saved in this browser only</p></div>
+        <div><span>Demo invoice</span><strong>Signed</strong><p><Link to="/pay/demo">Open the signed demo →</Link></p></div>
+      </div>
       {!CONTRACT_DEPLOYED && (
         <p className="tm-notice" role="status">Checkout contract not deployed yet — invoices below are bodies waiting for Agent 1's deployment. The demo invoice is fully signed with the fixture key and works end to end as a demo.</p>
       )}
@@ -91,7 +98,8 @@ export function Dashboard() {
             <div data-testid="invoice-created">
               <QrCode value={payUrl} size={208} />
               <p className="tm-mono tm-break">{payUrl}</p>
-              <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(payUrl); setCopied(true); }}>{copied ? 'Copied' : 'Copy pay link'}</button></p>
+              <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(payUrl); setCopied(true); }}>{copied ? 'Copied' : 'Copy pay link'}</button>{' '}
+                <button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(message); setCopiedMsg(true); }}>{copiedMsg ? 'Copied' : 'Copy message to sign'}</button></p>
               <details>
                 <summary>Canonical message to sign</summary>
                 <pre className="tm-mono tm-raw">{message}</pre>
@@ -113,11 +121,14 @@ export function Dashboard() {
           <p className="tm-empty">Nothing here yet — invoices you create are saved in this browser only.</p>
         ) : (
           <ul className="tm-list">
-            {saved.map((s) => (
-              <li key={s.createdAt}>
-                <Link to={`/pay/${encodeInvoiceId(s.body)}`}>{fromWei(BigInt(s.body.amountWei))} QOR · {s.body.orderIdHash.slice(0, 10)}… · {new Date(s.createdAt).toLocaleString()}</Link>
-              </li>
-            ))}
+            {saved.map((s) => {
+              const expired = blockNow !== null && s.body.expiryBlock <= blockNow;
+              return (
+                <li key={s.createdAt}>
+                  <Link to={`/pay/${encodeInvoiceId(s.body)}`}>{fromWei(BigInt(s.body.amountWei))} QOR · {s.body.orderIdHash.slice(0, 10)}… · expires block {s.body.expiryBlock.toLocaleString()} {expired ? '· expired' : '· live'} · {new Date(s.createdAt).toLocaleString()}</Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
