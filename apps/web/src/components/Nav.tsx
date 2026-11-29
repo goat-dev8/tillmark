@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -10,13 +10,10 @@ const LINKS: [string, string][] = [
 ];
 
 export function Nav() {
-  const { scrollY } = useScroll();
-  const [pill, setPill] = useState(false);
   const [open, setOpen] = useState(false);
-  useMotionValueEvent(scrollY, 'change', (y) => setPill(y > 40));
   return (
     <>
-      <motion.header className={`tm-nav ${pill ? 'is-pill' : ''}`} layout transition={{ type: 'spring', stiffness: 300, damping: 34 }}>
+      <header className="tm-nav">
         <Link to="/" className="tm-nav__brand" aria-label="Tillmark home">
           <span className="tm-nav__mark" aria-hidden>▦</span> TILLMARK
         </Link>
@@ -30,7 +27,7 @@ export function Nav() {
           <Link className="tm-btn tm-btn--primary tm-btn--sm" to="/app"><span>Open the app</span></Link>
           <button className="tm-nav__menu" aria-expanded={open} aria-label="Menu" onClick={() => setOpen(!open)}><i /><i /></button>
         </div>
-      </motion.header>
+      </header>
       <AnimatePresence>
         {open && (
           <motion.div className="tm-sheet" data-dark
