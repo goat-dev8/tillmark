@@ -271,3 +271,53 @@ test('dashboard: demo pay link is truncated, block note is spaced text', async (
   expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
   await expect(panel).toContainText('Demo expiry is block 12,947,067');
 });
+test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {
+  // Regression: the old `position: sticky` sidebar scrolled away with the
+  // page (sticky never engaged because `overflow-x: hidden` on body broke
+  // it in Chrome), so after any scroll the sidebar vanished and the status
+  // strip was left half-cut at the top of the viewport.
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  const side = page.locator('.tm-app__side');
+  await expect(side).toHaveCSS('position', 'fixed');
+  const boxAtTop = await side.boundingBox();
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await page.waitForTimeout(300);
+  const boxScrolled = await side.boundingBox();
+  expect(boxScrolled!.y).toBe(0);
+  expect(boxScrolled!.height).toBe(boxAtTop!.height);
+  // Nothing in main content hides under the fixed sidebar.
+  const overlap = await page.evaluate(() => {
+    const s = document.querySelector('.tm-app__side')!.getBoundingClientRect();
+    const bad: string[] = [];
+    document.querySelectorAll('.tm-app__main *').forEach((el) => {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0 || b.top < 0 || b.top >= innerHeight) return;
+      if (b.left < s.right - 1 && b.right > s.left + 1 && b.bottom > 0) bad.push(el.tagName);
+    });
+    return bad;
+  });
+  expect(overlap).toEqual([]);
+  // Collapsing the sidebar narrows it and shifts main left by the same amount.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  const collapsed = await side.boundingBox();
+  expect(collapsed!.width).toBe(76);
+  const mainX = await page.evaluate(() => document.querySelector('.tm-app__main')!.getBoundingClientRect().x);
+  expect(mainX).toBe(76);
+  // The status strip is fully visible at scroll 0, nothing half-cut.
+  const status = await page.getByTestId('dash-status').boundingBox();
+  expect(status!.y).toBeGreaterThanOrEqual(0);
+});
+
+test('dashboard mobile: top header stays pinned while scrolling, no horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await page.waitForTimeout(300);
+  const top = await page.locator('.tm-app__top').boundingBox();
+  expect(top!.y).toBe(0);
+  const tabs = await page.locator('.tm-app__tabs').boundingBox();
+  expect(tabs!.y + tabs!.height).toBe(844);
+  const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflowX).toBe(false);
+});
