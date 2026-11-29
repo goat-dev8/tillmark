@@ -15,6 +15,21 @@ export const CONTRACT_ADDRESS =
   '0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e';
 export const CONTRACT_DEPLOYED =
   CONTRACT_ADDRESS !== '0x0000000000000000000000000000000000000000';
+/**
+ * Invoice-server base URL. D9 (29 Nov 2026): the published Vercel build
+ * shipped with VITE_API_BASE unset, so the merchant page signed invoices
+ * that had nowhere to be published (payLink null) and registration had no
+ * relayer to submit to. The default below IS the live production server
+ * (tillmark-invoice-server.onrender.com, v2 checkout, relayer configured),
+ * so a build with no env var set still publishes. VITE_API_BASE overrides
+ * it (local server on :4000 in dev, a staging server, …). Never an empty
+ * string: an explicitly empty env value falls back to the default too.
+ */
+export const DEFAULT_API_BASE = 'https://tillmark-invoice-server.onrender.com';
+export function apiBase(): string {
+  const env = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
+  return env ? env.replace(/\/$/, '') : DEFAULT_API_BASE;
+}
 /** Live test merchant (PoP-proven ML-DSA-87 key, docs/DEPLOY.md).
  *  Rotated 29 Nov 2026: the previous test merchant key was retired after
  *  its key file was found in the shared workspace; this is the replacement.
@@ -108,10 +123,29 @@ export function buildInvoiceMessage(body: InvoiceBody, contract = CONTRACT_ADDRE
 }
 
 export function shortHash(h: string, n = 6): string {
-  return h.length > 2 * n + 5 ? `${h.slice(0, 2 + n)}…${h.slice(-n)}` : h;
+  // D11: several call sites passed `0x${hash}` where the hash was already
+  // 0x-prefixed, rendering "0x0x…". Normalise a doubled prefix here so a
+  // stray extra 0x can never reach the page again; call sites pass the
+  // hash as-is.
+  const clean = h.startsWith('0x0x') ? h.slice(2) : h;
+  return clean.length > 2 * n + 5 ? `${clean.slice(0, 2 + n)}…${clean.slice(-n)}` : clean;
 }
 export function shortAddr(a: string): string {
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
+}
+/** Invoice nonce: a random 10-digit decimal string. The old nonce was
+ *  `Date.now() % 100000` — a 100k space at millisecond granularity, so
+ *  two invoices created in the same millisecond with identical fields
+ *  collided on the digest (D28). crypto.getRandomValues gives a 2^32
+ *  space; Math.random is only a fallback for environments without it. */
+export function randomInvoiceNonce(): string {
+  try {
+    const buf = new Uint32Array(1);
+    globalThis.crypto?.getRandomValues(buf);
+    return String(buf[0] % 10000000000).padStart(10, '0');
+  } catch {
+    return String(Math.floor(Math.random() * 10000000000)).padStart(10, '0');
+  }
 }
 export function explorerTx(hash: string): string { return `${EXPLORER}/tx/${hash}`; }
 export function explorerAddress(addr: string): string { return `${EXPLORER}/address/${addr}`; }
@@ -336,14 +370,16 @@ export function decodePayLink(id: string): QrPayload {
 /* fixture signature is public by design and bound to this one demo   */
 /* invoice only). The demo merchant is registered + PoP-proven on     */
 /* chain, so a demo pay really pays and a swapped-payee demo pay      */
-/* really reverts with "invoice signature does not match".            */
+/* really reverts with BadMerchantSignature.                          */
 /*                                                                    */
-/* REDEPLOY NOTE: the fixture signature was made over the RAW         */
-/* canonical message (the v1 contract's format). It verifies against  */
-/* the currently deployed contract, and will NOT verify against the   */
-/* new source (prefixed signed bytes) until the fixture is            */
-/* re-generated with the merchant key — a redeploy step, see          */
-/* docs/REDEPLOY_AND_RELAYER.md. Do not "fix" it by hand.            */
+/* The fixture was regenerated for the v2 contract (commit e9533d6):  */
+/* it is signed over the prefixed signed bytes the v2 source hashes,  */
+/* and Checkout.verify() returns valid=true against the deployed v2   */
+/* contract. The old "will NOT verify until re-generated" note was    */
+/* removed 29 Nov 2026 — do not re-add it. If the contract or the     */
+/* signed-byte format ever changes, regenerate the fixture with the   */
+/* merchant key instead of editing it by hand; see                    */
+/* docs/REDEPLOY_AND_RELAYER.md.                                      */
 /* ------------------------------------------------------------------ */
 export const DEMO_CANONICAL: CanonicalInvoiceBody = {
   version: 'tillmark-invoice-v1',
@@ -647,11 +683,10 @@ export async function fetchInvoiceEnvelope(url: string): Promise<InvoiceEnvelope
 
 /** Fetch a signature for an invoice id from the invoice server. The demo
  *  id resolves locally from the fixture; a 16-hex short id is fetched as
- *  /i/<id> under VITE_API_BASE. */
+ *  /i/<id> under apiBase() (D9: the production server by default). */
 export async function fetchSignature(id: string): Promise<string | null> {
   if (id === 'demo' || id === encodeInvoiceId(DEMO_INVOICE)) return DEMO_SIGNATURE_HEX;
-  const base = import.meta.env.VITE_API_BASE as string | undefined;
-  if (!base) return null;
+  const base = apiBase();
   try {
     const res = await fetch(`${base}/i/${encodeURIComponent(id)}`);
     if (!res.ok) return null;

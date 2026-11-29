@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  buildInvoiceMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, decodeInvoiceId, encodeInvoiceId, fromUqor, fromWei,
-  CanonicalInvoiceBodySchema, DEMO_CANONICAL, DEMO_DIGEST, InvoiceBodySchema, toWei, DEMO_INVOICE, DEMO_MESSAGE, DEMO_SIGNATURE_HEX, ML_DSA_87_SIG_BYTES,
+  DEFAULT_API_BASE, apiBase, buildInvoiceMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, decodeInvoiceId, encodeInvoiceId, fromUqor, fromWei,
+  CanonicalInvoiceBodySchema, DEMO_CANONICAL, DEMO_DIGEST, InvoiceBodySchema, randomInvoiceNonce, shortHash, toWei, DEMO_INVOICE, DEMO_MESSAGE, DEMO_SIGNATURE_HEX, ML_DSA_87_SIG_BYTES,
   verifyQrPayload,
 } from '../chain';
 
@@ -125,5 +125,35 @@ describe('dashboard-created invoices are canonical (keccak orderIdHash)', () => 
     const check = verifyQrPayload(qrFor(body));
     expect(check.ok).toBe(false);
     if (!check.ok) expect(check.reason).toMatch(/orderId hash mismatch/);
+  });
+});
+
+describe('apiBase — D9: the published build always has an invoice server', () => {
+  it('defaults to the production Render server when VITE_API_BASE is unset', () => {
+    expect(DEFAULT_API_BASE).toBe('https://tillmark-invoice-server.onrender.com');
+    expect(apiBase()).toBe(DEFAULT_API_BASE);
+  });
+});
+
+describe('shortHash — D11: a doubled 0x prefix never reaches the page', () => {
+  it('renders a normal hash shortened', () => {
+    expect(shortHash('0xe083832d8b77443b067f8bea8bbbf1709c7f5fba71419e95fbfd0c513bf69c63')).toBe('0xe08383…f69c63');
+  });
+  it('collapses a 0x0x prefix instead of printing it', () => {
+    expect(shortHash('0x0xe083832d8b77443b067f8bea8bbbf1709c7f5fba71419e95fbfd0c513bf69c63')).toBe('0xe08383…f69c63');
+  });
+  it('leaves a short value untouched', () => {
+    expect(shortHash('0x1234')).toBe('0x1234');
+  });
+});
+
+describe('randomInvoiceNonce — D28: no more Date.now() % 100000 collisions', () => {
+  it('returns a 10-digit decimal string', () => {
+    const nonce = randomInvoiceNonce();
+    expect(nonce).toMatch(/^\d{10}$/);
+  });
+  it('returns distinct values across rapid calls', () => {
+    const seen = new Set(Array.from({ length: 20 }, () => randomInvoiceNonce()));
+    expect(seen.size).toBeGreaterThan(15);
   });
 });

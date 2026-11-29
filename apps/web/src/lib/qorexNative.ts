@@ -33,6 +33,8 @@
  * native provider is polled for ~1.5s instead of read once.
  */
 import { bech32 } from '@scure/base';
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { getQorexNative, type QorexNativeProvider } from '@qorechain/qorex-types';
 
 export const NATIVE_POLL_TIMEOUT_MS = 1500;
@@ -57,10 +59,8 @@ export const SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE =
  *  pqcVerify), and the merchant flow was re-verified live in real-wallet
  *  test loop 1 the same day. */
 export const SIGN_ARBITRARY_LIVE_NOTE =
-  'LIVE — QoreX signArbitrary verified 29 Nov 2026 (day-1 probe A): a 4,627-byte ML-DSA-87 signature, ' +
-  'verified on chain with pqcVerify (and rejected for a tampered message). ' +
-  'QoreX shows the exact message before you approve; the signature never leaves this page except to the invoice server. ' +
-  'If this QoreX build refuses instead, the CLI signer covers the same step.';
+  'QoreX signArbitrary verified 29 Nov 2026 (day-1 probe A): a 4,627-byte ML-DSA-87 signature, ' +
+  'verified on chain with pqcVerify.';
 
 /** True when an error is QoreX refusing signArbitrary in this build. */
 export function isSignArbitraryNotSupportedError(e: unknown): boolean {
@@ -69,11 +69,126 @@ export function isSignArbitraryNotSupportedError(e: unknown): boolean {
 }
 
 /**
+ * D8 (29 Nov 2026, outside-user simulator, fresh QoreX wallet): the site
+ * connected EVM account 0x014A…42D6, but signArbitrary signed as
+ * 0x4799…f36c — and the page refused the registration as a mismatch.
+ *
+ * ROOT CAUSE — QoreX is TWO accounts in one wallet, and the page equated
+ * them. A fresh QoreX wallet starts with ONE native account (coin 118,
+ * the `getKey` / signArbitrary account). The EVM lane is a SECOND account
+ * (coin 60, added via "Add an Ethereum account (coin 60)" in the popup,
+ * day-1 probe EVM): a different key, a different address, its own
+ * ML-DSA-87 key. The contract's merchant identity is the account whose
+ * PQ key signed — `pqcKeyStatus(merchant)` must return that account's
+ * key — so the merchant is the SIGNER, never the EVM connected account.
+ *
+ * Why it ever worked: for every SDK-derived single-key account the two
+ * lanes coincide — the bech32 bytes ARE the EVM address (verified by
+ * decoding for the test merchant qor1yp0056… → 0x205e…, the day-1 probe
+ * wallet qor1utrce3… → 0xe2c78c…, member2 qor1xcex7… → 0x36326f…,
+ * the probe coin-60 twin qor1fy6d2… → 0x4934…, and the deployer
+ * qor1h8zf7… → 0xB9c4…). Those accounts were created/imported with one
+ * key, so `qorBech32ToEvmAddress(getKey)` happened to equal
+ * `eth_requestAccounts`. A fresh QoreX wallet breaks the coincidence:
+ * its native account and its EVM account are different keys.
+ *
+ * FIX: the merchant flow uses the SIGNER account (this file's
+ * `getQorexSigner()` / the `evmAddress` signArbitrary returns) as the
+ * merchant identity everywhere — registration POST, invoice body,
+ * registry + key-status reads. The EVM connected account stays only as
+ * the default payout/payee (where the money goes). The old mismatch
+ * refusal is gone: a signer that differs from the EVM account is the
+ * normal fresh-wallet case, shown in the UI instead of rejected.
+ *
+ * Second half of D8: a fresh signer's PQ key is NOT registered on chain
+ * yet (fresh wallet qor1aczdc7…: pqcKeyStatus registered=false) — QoreX
+ * registers an account's ML-DSA-87 key on its FIRST send (day-1 probe
+ * A1: first MsgSend registered it, PoP-proven; probe EVM: first EVM
+ * send registered the coin-60 key). Until then the relayer and the
+ * invoice server both refuse (422, "merchant key is not registered").
+ * The merchant page therefore gates on the signer's key status and
+ * tells the user the one step that fixes it (send any small transaction
+ * from the signing account in QoreX first), instead of letting them
+ * sign something that can never verify.
+ */
+export interface QorexSigner {
+  /** The native lane's active account, bech32. */
+  qorAddress: string;
+  /** That account as an EVM address (bech32 bytes — see the D8 note). */
+  evmAddress: string;
+  /**
+   * The EVM address derived from the account's classical secp256k1 pubkey
+   * (keccak256, last 20 bytes). For a chain account this equals
+   * `evmAddress`; if it ever differs, the bech32 bytes are NOT the
+   * account's EVM address and the page must not use them as one.
+   * Null when getKey gave no usable pubkey.
+   */
+  pubKeyEvmAddress: string | null;
+}
+
+/**
+ * The EVM address for a secp256k1 public key: keccak256 of the 64-byte
+ * uncompressed point (no 0x04 prefix), last 20 bytes. Accepts a 33-byte
+ * compressed key (the QoreX getKey shape) or a 65-byte uncompressed one.
+ */
+export function evmAddressFromSecp256k1PubKey(pubKey: Uint8Array | number[]): string {
+  const bytes = pubKey instanceof Uint8Array ? pubKey : new Uint8Array(pubKey);
+  let uncompressed: Uint8Array;
+  if (bytes.length === 65 && bytes[0] === 0x04) {
+    uncompressed = bytes;
+  } else if (bytes.length === 33) {
+    // @noble/curves 2.x: Point.fromHex takes a hex string, not bytes.
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    uncompressed = secp256k1.Point.fromHex(hex).toBytes(false);
+  } else {
+    throw new Error(`Expected a 33- or 65-byte secp256k1 public key, got ${bytes.length} bytes.`);
+  }
+  const hash = keccak_256(uncompressed.slice(1));
+  return `0x${[...hash.slice(-20)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Read the native lane's active signing account WITHOUT signing: enable
+ * the site, read getKey, derive both address forms. No prompt beyond the
+ * one enable the site already needs; throws a human error when the lane
+ * is missing or the wallet is on an unknown network.
+ */
+export async function getQorexSigner(args: {
+  evmChainId: number | null;
+}): Promise<QorexSigner> {
+  const native = await findQorexNative();
+  if (!native) {
+    throw new Error('QoreX native lane not found in this browser. Merchant signing needs QoreX — connect QoreX first.');
+  }
+  const chainId = nativeChainId(args.evmChainId);
+  if (!chainId) {
+    throw new Error('Switch QoreX to the Diana testnet first — the signature is bound to the wallet\u2019s active network.');
+  }
+  await native.enable(chainId);
+  const key = await native.getKey(chainId);
+  const evmAddress = qorBech32ToEvmAddress(key.bech32Address);
+  let pubKeyEvmAddress: string | null = null;
+  try {
+    if (key.pubKey) pubKeyEvmAddress = evmAddressFromSecp256k1PubKey(key.pubKey as Uint8Array | number[]);
+  } catch {
+    pubKeyEvmAddress = null;
+  }
+  return { qorAddress: key.bech32Address, evmAddress, pubKeyEvmAddress };
+}
+
+/**
  * Decode a `qor1…` address to its EVM address: the bech32 words are the 20
  * address bytes (the test merchant qor1yp0056… decodes to
  * 0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f). Throws on a bad prefix or a
  * length other than 20 bytes — a wrong mapping here would register the
  * wrong shop, so it fails loudly instead of guessing.
+ *
+ * D8 caveat: this mapping is right for the account the bech32 names — it
+ * does NOT make that account the EVM connected account. A fresh QoreX
+ * wallet has two accounts (native coin-118 vs EVM coin-60); decoding the
+ * native bech32 gives the NATIVE account's EVM form, which differs from
+ * the connected EVM account. Callers must use the result as the signer
+ * identity, never as proof it equals the connected wallet.
  */
 export function qorBech32ToEvmAddress(bech32Address: string): string {
   const decoded = bech32.decode(bech32Address);
@@ -184,7 +299,18 @@ export interface QorexArbitrarySignature {
   /** 0x hex, 4627 bytes. */
   signatureHex: string;
   qorAddress: string;
+  /**
+   * The SIGNER account as an EVM address (D8: this is the merchant
+   * identity — the account whose on-chain PQ key verifies the signature).
+   * It is NOT necessarily the connected EVM wallet account.
+   */
   evmAddress: string;
+  /**
+   * The EVM address derived from the signer's classical pubkey (null when
+   * getKey gave no usable pubkey). Diagnostics for D8: equals evmAddress
+   * for a chain account.
+   */
+  pubKeyEvmAddress: string | null;
 }
 
 /**
@@ -215,9 +341,13 @@ export async function signArbitraryWithQorex(args: {
   if (!chainId) {
     throw new Error('Switch QoreX to the Diana testnet first — the signature is bound to the wallet\u2019s active network.');
   }
-  await native.enable(chainId);
-  const key = await native.getKey(chainId);
-  const evmAddress = qorBech32ToEvmAddress(key.bech32Address);
+  // The signer is the native lane's own account (getQorexSigner) — D8:
+  // never the EVM connected account, which is a different account in a
+  // fresh QoreX wallet (coin-60 vs the native coin-118 account).
+  // getQorexSigner also enables the site and reads the key.
+  const signer = await getQorexSigner({ evmChainId: args.evmChainId });
+  const key = { bech32Address: signer.qorAddress };
+  const evmAddress = signer.evmAddress;
   let result: unknown;
   try {
     // Typed Promise<never> in @qorechain/qorex-types 0.1.0 — call through
@@ -246,6 +376,7 @@ export async function signArbitraryWithQorex(args: {
     signatureHex,
     qorAddress: key.bech32Address,
     evmAddress,
+    pubKeyEvmAddress: signer.pubKeyEvmAddress,
   };
 }
 

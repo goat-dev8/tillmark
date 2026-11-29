@@ -1,7 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   SIGN_ARBITRARY_NOT_SUPPORTED_MESSAGE,
+  evmAddressFromSecp256k1PubKey,
   findQorexNative,
+  getQorexSigner,
   isSignArbitraryNotSupportedError,
   nativeChainId,
   normalizeQorexSignature,
@@ -203,5 +205,69 @@ describe('signFreeProof', () => {
     };
     stubWindow(fake);
     await expect(signFreeProof({ evmChainId: 9800 })).rejects.toThrow(/not yet supported/);
+  });
+});
+
+describe('evmAddressFromSecp256k1PubKey — D8 diagnostic', () => {
+  // Private key 1: compressed 0279be667e…f81798, EVM 0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf.
+  const priv1Compressed = new Uint8Array([
+    0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b,
+    0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+  ]);
+  it('derives the known EVM address from the compressed key', () => {
+    expect(evmAddressFromSecp256k1PubKey(priv1Compressed)).toBe('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf');
+  });
+  it('accepts the uncompressed form and a number[] alike', async () => {
+    const { secp256k1 } = await import('@noble/curves/secp256k1.js');
+    const hex = [...priv1Compressed].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const uncompressed = secp256k1.Point.fromHex(hex).toBytes(false);
+    expect(evmAddressFromSecp256k1PubKey(uncompressed)).toBe('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf');
+    expect(evmAddressFromSecp256k1PubKey([...priv1Compressed])).toBe('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf');
+  });
+  it('refuses a wrong-length key', () => {
+    expect(() => evmAddressFromSecp256k1PubKey(new Uint8Array(20))).toThrow(/33- or 65-byte/);
+  });
+});
+
+describe('getQorexSigner — D8: the merchant is the native-lane signer', () => {
+  it('returns the bech32 account and its EVM form, plus the pubkey-derived address', async () => {
+    const priv1Compressed = new Uint8Array([
+      0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b,
+      0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    ]);
+    const fake = {
+      isQoreX: true,
+      capabilities: [],
+      enable: vi.fn(async () => undefined),
+      getKey: vi.fn(async () => ({ bech32Address: 'qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q', algo: 'secp256k1', pubKey: priv1Compressed })),
+      signDirect: vi.fn(),
+    };
+    stubWindow(fake);
+    const signer = await getQorexSigner({ evmChainId: 9800 });
+    expect(signer.qorAddress).toBe('qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q');
+    expect(signer.evmAddress).toBe('0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f');
+    // The pubkey here is the textbook key-1 vector, not the merchant's
+    // key — the point is the derivation runs, and a mismatch between the
+    // two forms would be visible to the caller.
+    expect(signer.pubKeyEvmAddress).toBe('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf');
+  });
+  it('tolerates an unusable pubkey (null) instead of failing the read', async () => {
+    const fake = {
+      isQoreX: true,
+      capabilities: [],
+      enable: vi.fn(async () => undefined),
+      getKey: vi.fn(async () => ({ bech32Address: 'qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q', algo: 'secp256k1', pubKey: new Uint8Array(33) })),
+      signDirect: vi.fn(),
+    };
+    stubWindow(fake);
+    const signer = await getQorexSigner({ evmChainId: 9800 });
+    expect(signer.evmAddress).toBe('0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f');
+    expect(signer.pubKeyEvmAddress).toBeNull();
+  });
+  it('refuses on an unknown network before enabling', async () => {
+    const fake = { isQoreX: true, capabilities: [], enable: vi.fn(), getKey: vi.fn(), signDirect: vi.fn() };
+    stubWindow(fake);
+    await expect(getQorexSigner({ evmChainId: 1 })).rejects.toThrow(/Diana testnet first/);
+    expect(fake.enable).not.toHaveBeenCalled();
   });
 });

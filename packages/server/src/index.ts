@@ -25,6 +25,11 @@
  *                                   needs this proxy)
  *
  * Hardening (same shape as the restricted GET proxy pattern):
+ * - CORS preflight: OPTIONS on any path answers 204 with
+ *   Access-Control-Allow-Methods/Headers (GET, POST, content-type)
+ *   before rate limiting — the page POSTs cross-origin with
+ *   Content-Type: application/json, so without this the browser's
+ *   preflight fails and no invoice can be published from the page (D9).
  * - per-client rate limit (default 60 req/min, env RATE_LIMIT_PER_MINUTE),
  *   429 with Retry-After when exceeded;
  * - /rest/* is GET-only (405 otherwise), allow-listed to /qorechain/ and
@@ -380,6 +385,27 @@ async function verifyInvoiceSignature(args: {
 
 const server = createServer(async (req, res) => {
   try {
+    // D9 (29 Nov 2026): the browser POSTs /invoices and
+    // /api/merchant/register cross-origin (tillmark.vercel.app → this
+    // server) with Content-Type: application/json, so the browser sends
+    // a CORS preflight OPTIONS first. The server used to answer 404 for
+    // OPTIONS — a failed preflight, so the POST never happened and no
+    // invoice could ever be published from the page. Answer the
+    // preflight here, before rate limiting, with the methods/headers the
+    // page uses. (GETs are simple requests: sendJson already allows any
+    // origin for them.)
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "86400",
+        "content-length": "0",
+      });
+      res.end();
+      return;
+    }
+
     if (!allowRequest(rateLimitKey(req))) {
       res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
       res.end(JSON.stringify({ error: "rate limited: try again in a minute" }));

@@ -21,7 +21,7 @@ import {
   type EIP1193Provider,
   type ResolvedWallet,
 } from '../lib/wallet';
-import { findQorexNative, signFreeProof, type FreeProof } from '../lib/qorexNative';
+import { findQorexNative, getQorexSigner, signFreeProof, type FreeProof, type QorexSigner } from '../lib/qorexNative';
 import { BrowserWalletPanel } from './BrowserWallet';
 import { Tag } from './bits';
 
@@ -45,6 +45,15 @@ export interface WalletState {
   payerCase: PayerCase;
   /** True once the native lane was found (free proof signing available). */
   nativeAvailable: boolean;
+  /**
+   * D8 — the QoreX NATIVE lane's signing account. A fresh QoreX wallet
+   * has two accounts (native coin-118 vs EVM coin-60); the merchant flow
+   * signs as this account, so it — not the connected EVM address — is
+   * the merchant identity. Null until loaded, or for non-QoreX wallets.
+   */
+  signer: QorexSigner | null;
+  /** D5 — a QoreX provider seen before connect, on the wrong network. */
+  preConnectWrongNetwork: boolean;
   proof: FreeProof | null;
   proofError: string | null;
   proofBusy: boolean;
@@ -92,6 +101,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     keyStatus: null,
     payerCase: 'unknown',
     nativeAvailable: false,
+    signer: null,
+    preConnectWrongNetwork: false,
     proof: null,
     proofError: null,
     proofBusy: false,
@@ -117,6 +128,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [patch]);
 
+  /**
+   * D8 — read the QoreX native lane's signing account (no signature, just
+   * enable + getKey). Silent failure: a missing lane leaves signer null
+   * and the merchant page explains it; it never blocks connecting.
+   * Declared before syncFromProvider: the callback below closes over it.
+   */
+  const loadSigner = useCallback(async (chainId: number | null): Promise<void> => {
+    try {
+      const signer = await getQorexSigner({ evmChainId: chainId });
+      patch({ signer });
+    } catch {
+      patch({ signer: null });
+    }
+  }, [patch]);
+
   const syncFromProvider = useCallback(async (wallet: ResolvedWallet): Promise<ConnectedWallet | null> => {
     const accounts = await readAccounts(wallet.provider);
     if (accounts.length === 0) return null;
@@ -125,8 +151,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const chainOk = chainId === CHAIN_ID;
     applyConnected(patch, wallet, address, chainId, chainOk);
     void loadKeyStatus(address);
+    if (wallet.isQoreX) void loadSigner(chainId);
     return { ...wallet, address, chainId };
-  }, [loadKeyStatus, patch]);
+  }, [loadKeyStatus, loadSigner, patch]);
 
   // Auto-reconnect on load — but only when the user connected before (the
   // connection kind + address are remembered in localStorage). `eth_accounts`
@@ -163,7 +190,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       patch({ address: next, proof: null });
     }
     void loadKeyStatus(next, true);
-  }, [loadKeyStatus, patch]);
+    // The active QoreX account may have changed in the popup (switching
+    // between the native and the Ethereum account changes getKey too).
+    if (s.isQoreX && !stateRef.current.signer) void loadSigner(chainId);
+  }, [loadKeyStatus, loadSigner, patch]);
   useEffect(() => {
     const onFocus = () => void refresh();
     const onVisible = () => {
@@ -186,13 +216,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const accounts = args[0] as string[] | undefined;
       const next = Array.isArray(accounts) ? accounts[0] : undefined;
       if (!next) {
-        patch({ status: 'idle', provider: null, walletName: null, isQoreX: false, address: null, chainId: null, chainOk: false, keyStatus: null, payerCase: 'unknown', proof: null });
+        patch({ status: 'idle', provider: null, walletName: null, isQoreX: false, address: null, chainId: null, chainOk: false, keyStatus: null, payerCase: 'unknown', signer: null, proof: null });
         clearStoredConnection();
         return;
       }
       if (next.toLowerCase() !== stateRef.current.address?.toLowerCase()) {
-        patch({ address: next, proof: null });
+        patch({ address: next, proof: null, signer: null });
         void loadKeyStatus(next);
+        if (stateRef.current.isQoreX) void loadSigner(stateRef.current.chainId);
       }
     };
     const onChain = (...args: unknown[]) => {
@@ -206,7 +237,28 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       provider.removeListener?.('accountsChanged', onAccounts);
       provider.removeListener?.('chainChanged', onChain);
     };
-  }, [state.provider, loadKeyStatus, patch]);
+  }, [state.provider, loadKeyStatus, loadSigner, patch]);
+
+  // D5 — before connect: a fresh QoreX wallet starts on mainnet, and the
+  // network switch is hidden (7 taps on the version number). Silently read
+  // the chain id (eth_chainId never opens a wallet window) so the switch
+  // steps can be shown under the Connect button instead of failing
+  // silently after connect. Runs once, while idle.
+  useEffect(() => {
+    if (state.status !== 'idle') return;
+    let cancelled = false;
+    void discoverWalletProvider()
+      .then(async (wallet) => {
+        if (cancelled || !wallet?.isQoreX) return;
+        const chainId = await readChainId(wallet.provider);
+        if (!cancelled && chainId !== null && chainId !== CHAIN_ID) {
+          patch({ preConnectWrongNetwork: true });
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Is the native lane there for the free proof? Polls ~1.5s; no prompt.
   useEffect(() => {
@@ -227,18 +279,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!check.ok) patch({ error: check.message });
       saveStoredConnection(connected, connected.address);
       void loadKeyStatus(connected.address);
+      if (connected.isQoreX) void loadSigner(check.chainId);
       return { ...connected, chainId: check.chainId };
     } catch (e) {
       patch({ status: 'idle', error: providerErrorMessage(e) });
       return null;
     }
-  }, [loadKeyStatus, patch]);
+  }, [loadKeyStatus, loadSigner, patch]);
 
   const disconnect = useCallback(() => {
     // EIP-1193 has no disconnect: this just forgets the site-side state.
     // The user revokes the site in the wallet itself (QoreX: Connected sites).
     clearStoredConnection();
-    patch({ status: 'idle', provider: null, walletName: null, isQoreX: false, address: null, chainId: null, chainOk: false, error: null, keyStatus: null, payerCase: 'unknown', nativeAvailable: false, proof: null, proofError: null, proofBusy: false });
+    patch({ status: 'idle', provider: null, walletName: null, isQoreX: false, address: null, chainId: null, chainOk: false, error: null, keyStatus: null, payerCase: 'unknown', nativeAvailable: false, signer: null, preConnectWrongNetwork: false, proof: null, proofError: null, proofBusy: false });
   }, [patch]);
 
   const signProof = useCallback(async (): Promise<void> => {
@@ -317,7 +370,7 @@ export function WalletConnect({ variant = 'full', browserWallet = 'none' }: {
   browserWallet?: 'payer' | 'none';
 }) {
   const wallet = useWallet();
-  const { status, walletName, isQoreX, address, chainId, chainOk, error, keyStatus, payerCase, nativeAvailable, proof, proofError, proofBusy } = wallet;
+  const { status, walletName, isQoreX, address, chainId, chainOk, error, keyStatus, payerCase, nativeAvailable, signer, proof, proofError, proofBusy } = wallet;
 
   if (status !== 'connected' || !address) {
     return (
@@ -333,6 +386,7 @@ export function WalletConnect({ variant = 'full', browserWallet = 'none' }: {
           </button>
           <span className="tm-form__note">QoreX, MetaMask or any EVM wallet — Diana testnet (chain 9800).</span>
         </div>
+        {variant === 'full' && wallet.preConnectWrongNetwork && <QorexSwitchSteps />}
         {variant === 'full' && (
           <p className="tm-form__note" data-testid="wallet-onboarding">
             First time? Your first signature is a free proof — one short message, no transaction, no fee.
@@ -371,6 +425,14 @@ export function WalletConnect({ variant = 'full', browserWallet = 'none' }: {
       </div>
       {error && <p className="tm-notice" role="alert">{error}</p>}
       {!chainOk && isQoreX && <QorexSwitchSteps />}
+      {variant === 'full' && isQoreX && signer && (
+        <p className="tm-form__note" data-testid="wallet-signer">
+          Signing account (QoreX native): <span className="tm-mono">{shortAddr(signer.evmAddress)}</span>
+          {signer.evmAddress.toLowerCase() !== address.toLowerCase() && (
+            <> — not the connected EVM account <span className="tm-mono">{shortAddr(address)}</span>. One QoreX wallet holds two accounts (native coin-118 signs, EVM coin-60 pays); merchant signatures come from the signing account.</>
+          )}
+        </p>
+      )}
       {variant === 'full' && chainOk && payerCase === 'plain' && (
         <p className="tm-form__note" data-testid="wallet-payer-case">
           Plain EVM payment — this account has no registered PQ key, so no EVM window is needed. <Tag kind="LIVE" title="pqcKeyStatus read live for this address" />

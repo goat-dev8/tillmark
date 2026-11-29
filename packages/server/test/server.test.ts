@@ -98,6 +98,27 @@ describe("invoice server", () => {
     expect(json.invoices).toBe(0);
   });
 
+  it("OPTIONS answers the browser CORS preflight for the POST endpoints (D9)", async () => {
+    // The page POSTs /invoices and /api/merchant/register cross-origin
+    // with Content-Type: application/json, so the browser preflights.
+    // A 404 here used to fail the preflight and no invoice could ever be
+    // published from the page.
+    for (const path of ["/invoices", "/api/merchant/register"]) {
+      const res = await fetch(`${BASE}${path}`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://tillmark.vercel.app",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type",
+        },
+      });
+      expect(res.status).toBe(204);
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("access-control-allow-methods") ?? "").toContain("POST");
+      expect(res.headers.get("access-control-allow-headers") ?? "").toContain("content-type");
+    }
+  });
+
   it("POST /invoices stores and GET /i/<id> returns body + signature + digest", async () => {
     const inv = signedInvoice();
     const { status, json: created } = await postInvoice(BASE, {
