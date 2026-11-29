@@ -128,3 +128,20 @@ test('a well-formed QoreX signature with no relayer configured reports it honest
   await expect(result).toContainText('no invoice server configured');
   await expect(result).toContainText('Copy signature');
 });
+
+test('invoice sign with no server configured keeps the signature copyable (N-1)', async ({ page }) => {
+  await page.addInitScript(installFakeQorex());
+  await page.addInitScript(installFakeNative(`return { signature: '0x' + 'ab'.repeat(4627) };`));
+  await page.goto('/merchant?nolenis', { waitUntil: 'networkidle' });
+  await page.getByTestId('wallet-connect-button').first().click();
+  await expect(page.getByTestId('wallet-status').first()).toContainText('QoreX');
+  await page.getByRole('button', { name: 'Sign invoice with QoreX' }).click();
+  const result = page.getByTestId('invoice-result');
+  await expect(result).toContainText('no invoice server configured');
+  // The signature must survive the missing server: copyable, with the
+  // envelope and the CLI publish command that carries it.
+  await expect(result).toContainText('Copy signature (4,627 bytes)');
+  await expect(result).toContainText('Copy invoice envelope');
+  await expect(result).toContainText('Publish it with the CLI');
+  await expect(result).toContainText('tillmark publish-invoice --invoice invoice-');
+});

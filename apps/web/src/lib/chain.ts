@@ -795,6 +795,12 @@ export async function broadcastPay(args: {
   /** True when `provider` is QoreX. With QoreX the site must not attempt a
    *  network switch (QoreX answers 4100); the user switches in QoreX itself. */
   isQoreX?: boolean;
+  /** Called with the tx hash the moment the wallet broadcasts, before the
+   *  receipt arrives. N-5 (29 Nov 2026): the pay page used to show the
+   *  hash only after the receipt (up to 3 min of polling), so a broadcast
+   *  whose receipt was slow looked like nothing had happened. The hash
+   *  is the proof of broadcast; the receipt only adds its outcome. */
+  onHash?: (hash: string) => void;
 }): Promise<PayBroadcastResult> {
   let eth: EthereumProvider;
   let isQoreX = args.isQoreX ?? false;
@@ -855,6 +861,10 @@ export async function broadcastPay(args: {
     if (err.code === 4001) throw new Error(walletLib.PAY_CLOSED_MESSAGE);
     throw e;
   }
+
+  // The hash exists now, even though the receipt does not yet: report it
+  // immediately so the page can show the broadcast (N-5).
+  args.onHash?.(hash);
 
   // Wait for the receipt on the public RPC (CORS-ok).
   const deadline = Date.now() + 180_000;

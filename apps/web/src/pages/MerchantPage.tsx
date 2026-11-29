@@ -80,8 +80,10 @@ export function MerchantPage() {
   const [invForm, setInvForm] = useState({ payee: '', amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
   const [invErrors, setInvErrors] = useState<Record<string, string>>({});
   const [invBusy, setInvBusy] = useState(false);
-  const [invResult, setInvResult] = useState<{ kind: 'done' | 'error'; text: string; body?: CanonicalInvoiceBody; digest?: string; url?: string; verify?: InvoiceVerification } | null>(null);
+  const [invResult, setInvResult] = useState<{ kind: 'done' | 'error'; text: string; body?: CanonicalInvoiceBody; digest?: string; url?: string; verify?: InvoiceVerification; signature?: string } | null>(null);
   const [blockNow, setBlockNow] = useState<number | null>(null);
+  const [copiedInvSig, setCopiedInvSig] = useState(false);
+  const [copiedInvEnv, setCopiedInvEnv] = useState(false);
 
   useEffect(() => {
     fetchBlockNumber().then((b) => setBlockNow(b)).catch(() => undefined);
@@ -182,6 +184,8 @@ export function MerchantPage() {
   async function createInvoice(e: React.FormEvent) {
     e.preventDefault();
     setInvResult(null);
+    setCopiedInvSig(false);
+    setCopiedInvEnv(false);
     const parsed = InvoiceSchema.safeParse(invForm);
     if (!parsed.success) {
       const errs: Record<string, string> = {};
@@ -218,11 +222,17 @@ export function MerchantPage() {
       const signed = await signArbitraryWithQorex({ evmChainId: wallet.chainId, data: message });
       const digest = canonicalInvoiceDigest(body);
       if (!apiBase) {
+        // N-1 (29 Nov 2026): the signature used to be discarded here — the
+        // result stored {body, digest} only, so a merchant who had just
+        // signed with QoreX had no way to copy or publish the 4,627-byte
+        // signature from the page. Store it, exactly like the register
+        // flow does, and render the copy buttons + publish command below.
         setInvResult({
           kind: 'error',
-          text: 'Signed, but this site has no invoice server configured (VITE_API_BASE unset), so the signature has nowhere to be published. Copy the message and publish it with the CLI, or set VITE_API_BASE to the invoice server.',
+          text: 'Signed, but this site has no invoice server configured (VITE_API_BASE unset), so the signature has nowhere to be published from here. Copy the signature (or the whole invoice envelope) below and publish it with the CLI command underneath, or set VITE_API_BASE to the invoice server.',
           body,
           digest,
+          signature: signed.signatureHex,
         });
         return;
       }
@@ -233,7 +243,7 @@ export function MerchantPage() {
       });
       const json = (await res.json().catch(() => ({}))) as { id?: string; url?: string; digest?: string; error?: string; keySource?: string };
       if (!res.ok) {
-        setInvResult({ kind: 'error', text: `Invoice server refused: ${json.error ?? `HTTP ${res.status}`}`, body, digest });
+        setInvResult({ kind: 'error', text: `Invoice server refused: ${json.error ?? `HTTP ${res.status}`} — the signature is kept below, so you can publish it with the CLI instead.`, body, digest, signature: signed.signatureHex });
         return;
       }
       const url = json.url ?? `${location.origin}/pay/${digest.slice(2, 18)}`;
@@ -245,6 +255,7 @@ export function MerchantPage() {
         digest,
         url,
         verify,
+        signature: signed.signatureHex,
       });
     } catch (err) {
       setInvResult({ kind: 'error', text: err instanceof Error ? err.message : 'Invoice signing failed.', body, digest: canonicalInvoiceDigest(body) });
@@ -254,6 +265,16 @@ export function MerchantPage() {
   }
 
   const regCli = `tillmark sign-registration --merchant-key <file> --merchant ${wallet.address?.toLowerCase() ?? '<0x..>'} --name "${regForm.name || '<shop>'}" --payout ${regForm.payout || '<0x..>'}${apiBase ? ` --server ${apiBase}` : ''}`;
+  const invSigBytes = invResult?.signature ? (invResult.signature.length - 2) / 2 : 0;
+  // The envelope is the format `tillmark publish-invoice` reads: body +
+  // signature + digest, so the signed invoice can leave this page even
+  // with no invoice server configured (N-1).
+  const invEnvelope = invResult?.body && invResult?.digest && invResult?.signature
+    ? JSON.stringify({ id: invResult.digest.slice(2, 18), body: invResult.body, signature: invResult.signature, message: buildCanonicalMessage(invResult.body), digest: invResult.digest }, null, 2)
+    : '';
+  const invPublishCli = invResult?.digest
+    ? `tillmark publish-invoice --invoice invoice-${invResult.digest.slice(2, 18)}.json --server ${apiBase ?? '<invoice-server-url>'}`
+    : '';
   const invPayUrl = invResult?.body && invResult?.digest
     ? encodePayLink(buildQrPayload({ id: invResult.digest.slice(2, 18), url: invResult.url ?? `${location.origin}/pay/${invResult.digest.slice(2, 18)}`, digest: invResult.digest, body: invResult.body }))
     : '';
@@ -324,6 +345,24 @@ export function MerchantPage() {
                 <pre className="tm-mono tm-raw">{buildCanonicalMessage(invResult.body)}</pre>
                 <p className="tm-form__note">QoreX signed this data with the prefix “qorechain-msg-v1|qorechain-diana|” applied by the wallet — the contract verifies the prefixed bytes.</p>
               </details>
+            )}
+            {invResult.signature && (
+              <div data-testid="invoice-signature">
+                <p>
+                  <button className="tm-btn tm-btn--sm tm-btn--ghost" type="button" onClick={() => { void navigator.clipboard?.writeText(invResult.signature!); setCopiedInvSig(true); }}>{copiedInvSig ? 'Signature copied' : `Copy signature (${invSigBytes.toLocaleString()} bytes)`}</button>
+                  {' '}
+                  <button className="tm-btn tm-btn--sm tm-btn--ghost" type="button" onClick={() => { void navigator.clipboard?.writeText(invEnvelope); setCopiedInvEnv(true); }}>{copiedInvEnv ? 'Envelope copied' : 'Copy invoice envelope'}</button>
+                </p>
+                <p className="tm-form__note">The signature is {invSigBytes.toLocaleString()} bytes — far too long for a QR, which is why the QR carries the short URL. The envelope holds the body, signature and digest in the format the CLI reads.</p>
+                {invResult.kind !== 'done' && (
+                  <details>
+                    <summary>Publish it with the CLI</summary>
+                    <p className="tm-form__note">Save the copied envelope to <span className="tm-mono">invoice-{invResult.digest?.slice(2, 18)}.json</span>, then run:</p>
+                    <pre className="tm-mono tm-raw">{invPublishCli}</pre>
+                    <p className="tm-form__note">The command POSTs the body + signature to the invoice server, which verifies the signature over the prefixed bytes before storing it — the same endpoint the page uses when a server is configured.</p>
+                  </details>
+                )}
+              </div>
             )}
           </div>
         )}

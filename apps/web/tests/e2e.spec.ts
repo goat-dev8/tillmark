@@ -74,6 +74,32 @@ test('deep links /pay/demo and /check resolve; DEMO swap needs a real wallet bro
   await expect(page.getByTestId('check-page')).toBeVisible();
 });
 
+test('N-5: a stored failing broadcast still shows its full tx hash on a fresh load', async ({ page }) => {
+  // The pass-2 tamper revert (tx 0x37854d82…, block 10,965,631, status 0),
+  // stored as this browser's last broadcast for the demo invoice digest.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'tm-last-broadcast-0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635',
+      JSON.stringify({
+        txHash: '0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3',
+        status: 'reverted',
+        blockNumber: 10965631,
+        revertReason: 'BadMerchantSignature: invoice signature does not match',
+        tampered: true,
+        at: '2026-11-29T09:00:00.000Z',
+      }),
+    );
+  });
+  await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
+  const panel = page.getByTestId('last-broadcast');
+  await expect(panel).toBeVisible();
+  // Full hash in the page text (not just a short form or an href).
+  await expect(panel).toContainText('0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3');
+  await expect(panel).toContainText('reverted on chain');
+  await expect(panel).toContainText('block 10965631');
+  await expect(panel.locator('a[href$="/tx/0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3"]')).toHaveCount(1);
+});
+
 test('/judges renders the 60-second path', async ({ page }) => {
   await page.goto('/judges?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('judges-page')).toBeVisible();
@@ -162,23 +188,25 @@ test('receipt stats never flash 0: real values on first paint', async ({ page })
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const ledger = page.locator('.tm-ledger');
   await expect(ledger).toContainText('Invoices paid');
-  // snapshot values (3 paid / 7 refused / 3 signed) render immediately,
-  // so the first cell must already read 3 — never 0.
-  await expect(ledger.locator('> div').first()).toContainText('3');
+  // snapshot values (6 paid / 14 refused / 6 signed) render immediately,
+  // so the first cell must already read 6 — never 0.
+  await expect(ledger.locator('> div').first()).toContainText('6');
 });
 
-test('receipt stats are stable: first paint already shows 3 / 7 / 3', async ({ page }) => {
+test('receipt stats are stable: first paint already shows 6 / 14 / 6', async ({ page }) => {
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const ledger = page.locator('.tm-ledger');
   const cells = ledger.locator('> div strong');
-  await expect(cells.nth(0)).toContainText('3');
-  await expect(cells.nth(1)).toContainText('7');
-  await expect(cells.nth(2)).toContainText('3');
+  // N-2: the ledger sits below the fold, but the live snapshot values
+  // must already be there before any scroll — never the stale fallback.
+  await expect(cells.nth(0)).toContainText('6');
+  await expect(cells.nth(1)).toContainText('14');
+  await expect(cells.nth(2)).toContainText('6');
   // no drift after the snapshot fetch resolves and the live refetch runs
   await page.waitForTimeout(4000);
-  await expect(cells.nth(0)).toContainText('3');
-  await expect(cells.nth(1)).toContainText('7');
-  await expect(cells.nth(2)).toContainText('3');
+  await expect(cells.nth(0)).toContainText('6');
+  await expect(cells.nth(1)).toContainText('14');
+  await expect(cells.nth(2)).toContainText('6');
 });
 
 test('hero background is clean cream: no generated image, no splatter', async ({ page }) => {

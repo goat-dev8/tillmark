@@ -19,10 +19,18 @@ export function Count({ to, className, format = (n: number) => Math.round(n).toL
   // The real value from the first paint — never a 0 flash while the
   // snapshot loads. Count-up runs only when the value itself changes
   // (live chain updates), from the previous value, not from 0.
+  // N-2 (29 Nov 2026): the value MUST track `to` even before the
+  // element scrolls into view. Previously this effect returned early
+  // while `!seen`, so the ledger sat on its first-paint fallback
+  // (3/7/3) until the user scrolled to it — a judge who never scrolled
+  // saw stale numbers while the live snapshot (6/14/6) was already
+  // loaded. Now an off-screen value snaps to the live value on load,
+  // and the count-up only animates a change that arrives while the
+  // element is visible.
   const [val, setVal] = useState(to);
   const prev = useRef(to);
   useEffect(() => {
-    if (!seen) return;
+    if (!seen) { setVal(to); prev.current = to; return; }
     if (still || prev.current === to) { setVal(to); prev.current = to; return; }
     const controls = animate(prev.current, to, { duration: 1.2, ease: [0.16, 1, 0.3, 1], onUpdate: setVal });
     prev.current = to;

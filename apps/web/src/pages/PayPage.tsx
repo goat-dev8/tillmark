@@ -47,6 +47,36 @@ type PaySource =
   | { kind: 'legacy'; body: CanonicalInvoiceBody | null; legacyId: string }
   | { kind: 'invalid'; reason: string };
 
+/** The last broadcast for one invoice digest, kept in this browser so a
+ *  fresh load still shows the tx hash (N-5, 29 Nov 2026). The in-memory
+ *  result used to be the only place the hash appeared: reload and it was
+ *  gone, and the result only rendered the short form — so a hash
+ *  searched by its full text was never found on the page. */
+type LastBroadcast = {
+  txHash: string;
+  status: 'pending' | 'paid' | 'reverted' | 'unknown';
+  blockNumber: number | null;
+  revertReason: string | null;
+  tampered: boolean;
+  at: string;
+};
+
+function broadcastKey(digest: string) {
+  return `tm-last-broadcast-${digest.toLowerCase()}`;
+}
+
+function readLastBroadcast(digest: string): LastBroadcast | null {
+  try {
+    const raw = localStorage.getItem(broadcastKey(digest));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LastBroadcast;
+    if (typeof parsed.txHash !== 'string' || !parsed.txHash.startsWith('0x')) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 function parsePayId(id: string | undefined): PaySource {
   if (!id) return { kind: 'invalid', reason: 'No invoice in this link.' };
   if (id === 'demo') {
@@ -87,6 +117,9 @@ export function PayPage() {
   const [blockNow, setBlockNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: 'paid' | 'refused'; text: string; txHash?: string } | null>(null);
+  // Last broadcast for this invoice, restored from this browser on load
+  // so the tx hash survives a reload (N-5).
+  const [lastBroadcast, setLastBroadcast] = useState<LastBroadcast | null>(null);
   // Live paid state, re-read from the chain on load and whenever the wallet
   // or network changes — a fresh load must never show "Unpaid" for an
   // invoice the chain already marks paid (test loop 1, T-3). `null` means
@@ -188,6 +221,27 @@ export function PayPage() {
     // or wallet must be picked up without a reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [digest, wallet.address, wallet.chainId]);
+
+  // Restore the last broadcast for this invoice from this browser, so a
+  // fresh load still shows the tx hash (N-5). Nothing on chain is read
+  // here — this is only what this browser broadcast before.
+  useEffect(() => {
+    if (!digest) {
+      setLastBroadcast(null);
+      return;
+    }
+    setLastBroadcast(readLastBroadcast(digest));
+  }, [digest]);
+
+  function saveBroadcast(next: LastBroadcast) {
+    if (!digest) return;
+    setLastBroadcast(next);
+    try {
+      localStorage.setItem(broadcastKey(digest), JSON.stringify(next));
+    } catch {
+      // Private mode / storage full: the hash is still shown this load.
+    }
+  }
 
   const keyGood = keyStatus.registered && keyStatus.algorithmId === 1 && keyStatus.possessionProven === true && keyStatus.pubkeyBytes === ML_DSA_87_PUBKEY_BYTES;
   // A failed READ must never be reported as "no registered key" — that is
@@ -308,23 +362,29 @@ export function PayPage() {
         broadcastEvenIfReverting: tampered,
         provider: provider ?? undefined,
         isQoreX,
+        // N-5: show + persist the hash the moment the wallet broadcasts,
+        // instead of only after the receipt arrives.
+        onHash: (hash) => saveBroadcast({ txHash: hash, status: 'pending', blockNumber: null, revertReason: null, tampered, at: new Date().toISOString() }),
       });
       localStorage.setItem('tm-tried-demo', '1');
       if (out.status === 1) {
         const paidOnChainNow = await fetchPaidOnChain(digest);
         if (paidOnChainNow) setPaidOnChain(true);
+        saveBroadcast({ txHash: out.hash, status: 'paid', blockNumber: out.blockNumber, revertReason: null, tampered, at: new Date().toISOString() });
         setResult({
           kind: 'paid',
           text: `Paid on chain — Paid event emitted for invoice ${shortHash(digest)}${paidOnChainNow ? '; paid() confirmed on chain' : ''} (block ${out.blockNumber}). The merchant received ${fromWei(BigInt(shownBody.amount))} QOR (testnet).`,
           txHash: out.hash,
         });
       } else if (out.status === 0) {
+        saveBroadcast({ txHash: out.hash, status: 'reverted', blockNumber: out.blockNumber, revertReason: out.revertReason, tampered, at: new Date().toISOString() });
         setResult({
           kind: 'refused',
           text: `Refused on chain — the transaction was mined and reverted: ${out.revertReason ?? 'unknown reason'} (block ${out.blockNumber}). No funds moved.`,
           txHash: out.hash,
         });
       } else {
+        saveBroadcast({ txHash: out.hash, status: 'unknown', blockNumber: null, revertReason: null, tampered, at: new Date().toISOString() });
         setResult({
           kind: 'refused',
           text: 'Sent, but no receipt arrived within 3 minutes. The transaction may still confirm — check the explorer link before retrying.',
@@ -398,8 +458,13 @@ export function PayPage() {
             <p className={`tm-notice ${result.kind === 'refused' ? 'tm-notice--bad' : ''}`} role="alert">
               {result.text}
               {result.txHash && (
-                <> Tx: <a className="tm-mono" href={explorerTx(result.txHash)} target="_blank" rel="noreferrer">{shortHash(result.txHash)}</a></>
+                <> Tx: <a className="tm-mono tm-break" href={explorerTx(result.txHash)} target="_blank" rel="noreferrer">{result.txHash}</a></>
               )}
+            </p>
+          )}
+          {lastBroadcast && (
+            <p className="tm-notice" data-testid="last-broadcast">
+              Last broadcast from this browser{lastBroadcast.tampered ? ' (tampered attempt)' : ''}: {lastBroadcast.status === 'pending' ? <>sent — waiting for a receipt…</> : lastBroadcast.status === 'paid' ? <>paid on chain</> : lastBroadcast.status === 'reverted' ? <>reverted on chain{lastBroadcast.revertReason ? ` — ${lastBroadcast.revertReason}` : ''}</> : <>sent — no receipt arrived within 3 minutes</>}{lastBroadcast.blockNumber !== null && <> (block {lastBroadcast.blockNumber})</>}. Tx: <a className="tm-mono tm-break" href={explorerTx(lastBroadcast.txHash)} target="_blank" rel="noreferrer">{lastBroadcast.txHash}</a> <span className="tm-form__note">Saved in this browser, so the hash is still here if you reload.</span>
             </p>
           )}
           {walletError && <p className="tm-notice" role="alert">{walletError}</p>}
@@ -420,7 +485,7 @@ export function PayPage() {
             >
               <span>{tampered ? 'DEMO: restore real payee' : 'DEMO malware: swap the payee'}</span>
             </button>
-            <p className="tm-pay__demo-note">DEMO button — it rewrites the payee in this page only. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature — the contract's custom error for a signature that does not verify over the prefixed signed bytes); the failing tx hash is shown above. The swapped address is shown in the receipt above.</p>
+            <p className="tm-pay__demo-note">DEMO button — it rewrites the payee in this page only. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature — the contract's custom error for a signature that does not verify over the prefixed signed bytes); the failing tx hash is shown on this page as soon as the wallet broadcasts it — full hash, with an explorer link — and it stays visible here if you reload. The swapped address is shown in the receipt above.</p>
           </div>
         </div>
       </div>

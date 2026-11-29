@@ -5,6 +5,10 @@
  *   tillmark keygen --out <file>                 generate an ML-DSA-87 merchant key (0600)
  *   tillmark status <0x-address>                 pqcKeyStatus (eth_call) + REST PoP + window + grants
  *   tillmark sign-invoice --merchant-key <file> …  sign an invoice locally, print body + signature
+ *   tillmark publish-invoice --invoice <file> --server <url>
+ *                                                  publish a signed invoice envelope (body +
+ *                                                  signature, e.g. copied from the merchant page)
+ *                                                  to the invoice server
  *   tillmark verify-invoice --invoice <file> …     verify an invoice signature against a key
  *   tillmark sign-registration --merchant-key <file> --name <shop> --payout <0x..>
  *                                                  sign the merchant-registration data
@@ -20,7 +24,7 @@
  * Testnet QOR is not money.
  */
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mldsa87 } from "@qorechain/pqc";
 import { fetchEvmWindow, fetchPqKeyStatus } from "@qorechain/qoresign/network";
 import { hexToBytes, isAddress, toHex } from "viem";
@@ -116,6 +120,15 @@ Usage:
       Verify an invoice signature against the merchant's ML-DSA-87 key
       (explicit pubkey, or fetched from the chain for --merchant).
       Verifies the PREFIXED signed bytes, like the contract.
+
+  tillmark publish-invoice --invoice <envelope.json> --server <url>
+      Publish an already-signed invoice envelope (body + signature) to
+      the invoice server: POSTs { body, signature } to <url>/invoices
+      and prints the returned short URL. This is the command the
+      merchant page shows when it signed an invoice with QoreX but has
+      no invoice server configured — the page's "Copy invoice envelope"
+      button writes exactly this file. The signature is NOT re-made
+      here, so the key file is never needed.
 
   tillmark sign-registration --merchant-key <file> --name <shop> --payout <0x..>
       [--server <url>] [--out <file>]
@@ -385,6 +398,51 @@ async function cmdSignInvoice(args: Args): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
+/* publish-invoice                                                     */
+/* ------------------------------------------------------------------ */
+/* Publish an already-signed envelope (body + signature) to the invoice
+ * server. The merchant page signs with QoreX and offers this command
+ * when no invoice server is configured (N-1, 29 Nov 2026): the page
+ * keeps the signature instead of discarding it, and the merchant
+ * copies the envelope and publishes it from here. The signature is
+ * checked for shape and the digest is recomputed from the body before
+ * anything is sent — a mismatched envelope is refused locally. */
+async function cmdPublishInvoice(args: Args): Promise<void> {
+  const invoicePath = req(args, "invoice");
+  const server = req(args, "server").replace(/\/$/, "");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(invoicePath, "utf8"));
+  } catch (e) {
+    fail(`cannot read invoice envelope ${invoicePath}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const envelope = raw as { body?: unknown; signature?: unknown; digest?: unknown; id?: unknown };
+  if (!envelope.body || typeof envelope.signature !== "string") {
+    fail("invoice file must be an envelope { body, signature, message?, digest? }");
+  }
+  const body = invoiceBodySchema.parse(envelope.body);
+  const sig = hexToBytes(envelope.signature as `0x${string}`);
+  if (sig.length !== ML_DSA_87_SIGNATURE_LENGTH) {
+    fail(`signature is ${sig.length} bytes, expected ${ML_DSA_87_SIGNATURE_LENGTH}`);
+  }
+  const digest = invoiceDigest(body);
+  if (typeof envelope.digest === "string" && envelope.digest.toLowerCase() !== digest.toLowerCase()) {
+    fail(`envelope digest ${envelope.digest} does not match the digest recomputed from the body ${digest}`);
+  }
+  const res = await fetch(`${server}/invoices`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ body, signature: envelope.signature }),
+  });
+  if (!res.ok) fail(`invoice server rejected the invoice: HTTP ${res.status} ${await res.text()}`);
+  const saved = (await res.json()) as { id?: string; url?: string; digest?: string };
+  if (saved.id && saved.id !== digest.slice(2, 18)) {
+    fail(`server returned a different id (${saved.id}) than the local digest id (${digest.slice(2, 18)})`);
+  }
+  printJson({ id: saved.id ?? digest.slice(2, 18), url: saved.url ?? null, digest });
+}
+
+/* ------------------------------------------------------------------ */
 /* verify-invoice                                                      */
 /* ------------------------------------------------------------------ */
 async function cmdVerifyInvoice(args: Args): Promise<void> {
@@ -542,6 +600,9 @@ async function main(): Promise<void> {
         break;
       case "sign-invoice":
         await cmdSignInvoice(args);
+        break;
+      case "publish-invoice":
+        await cmdPublishInvoice(args);
         break;
       case "verify-invoice":
         await cmdVerifyInvoice(args);

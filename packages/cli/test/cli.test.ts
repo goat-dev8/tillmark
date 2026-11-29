@@ -228,3 +228,100 @@ describe("status against live Diana (read-only)", () => {
     expect(out.readyToReceive).toBe(false);
   }, 60_000);
 });
+
+describe("publish-invoice (N-1: the merchant page's publish command)", () => {
+  it("POSTs an already-signed envelope to the invoice server and prints its URL", async () => {
+    const { createServer } = await import("node:http");
+    const { execFile } = await import("node:child_process");
+    const dir = mkdtempSync(join(tmpdir(), "tillmark-publish-"));
+    const ledger = join(dir, "nonces.json");
+    const keyPath = join(dir, "merchant.key.json");
+    runCli(["keygen", "--out", keyPath]);
+    const signed = JSON.parse(
+      runCli(
+        [
+          "sign-invoice",
+          "--merchant-key", keyPath,
+          "--contract", CONTRACT,
+          "--merchant", MERCHANT,
+          "--payee", PAYEE,
+          "--amount-qor", "0.01",
+          "--order-id", "ORDER-PUBLISH-1",
+          "--expiry-block", "99999999",
+          "--nonce", "99",
+          "--no-registration-check",
+        ],
+        { TILLMARK_NONCE_LEDGER: ledger },
+      ),
+    );
+    const invoicePath = join(dir, "invoice.json");
+    writeFileSync(invoicePath, JSON.stringify(signed));
+
+    // Stub invoice server: records the POST, answers like the real one.
+    let received: { body: unknown; signature: unknown } | null = null;
+    const server = createServer((req, res) => {
+      let data = "";
+      req.on("data", (c: Buffer) => { data += c.toString(); });
+      req.on("end", () => {
+        received = JSON.parse(data) as { body: unknown; signature: unknown };
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ id: signed.digest.slice(2, 18), url: `https://example.invalid/i/${signed.digest.slice(2, 18)}` }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    try {
+      // execFileSync would block the event loop, so the stub could never
+      // answer — run the CLI async while the server listens in-process.
+      const out = await new Promise<string>((resolve, reject) => {
+        execFile("npx", ["tsx", CLI, "publish-invoice", "--invoice", invoicePath, "--server", `http://127.0.0.1:${port}`],
+          { encoding: "utf8", timeout: 120_000 },
+          (err, stdout) => (err ? reject(err) : resolve(stdout)));
+      });
+      const published = JSON.parse(out);
+      expect(published.id).toBe(signed.digest.slice(2, 18));
+      expect(published.digest).toBe(signed.digest);
+      expect(published.url).toContain(signed.digest.slice(2, 18));
+      expect(received).not.toBeNull();
+      expect((received as { signature: unknown }).signature).toBe(signed.signature);
+      expect((received as { body: { orderId: unknown } }).body.orderId).toBe("ORDER-PUBLISH-1");
+    } finally {
+      server.close();
+    }
+  }, 120_000);
+
+  it("refuses an envelope whose digest does not match its body", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tillmark-publish-"));
+    const invoicePath = join(dir, "invoice.json");
+    writeFileSync(
+      invoicePath,
+      JSON.stringify({
+        body: {
+          version: "tillmark-invoice-v1", chainId: 9800, contract: CONTRACT, merchant: MERCHANT,
+          payee: PAYEE, amount: "1000", denom: "uqor", orderId: "ORDER-BAD",
+          orderIdHash: orderIdHash("ORDER-BAD"), expiryBlock: 99999999, nonce: "1",
+        },
+        signature: `0x${"ab".repeat(4627)}`,
+        digest: `0x${"00".repeat(32)}`,
+      }),
+    );
+    expect(() => runCli(["publish-invoice", "--invoice", invoicePath, "--server", "http://127.0.0.1:9"])).toThrow(/does not match/);
+  }, 120_000);
+
+  it("refuses a short signature", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tillmark-publish-"));
+    const invoicePath = join(dir, "invoice.json");
+    writeFileSync(
+      invoicePath,
+      JSON.stringify({
+        body: {
+          version: "tillmark-invoice-v1", chainId: 9800, contract: CONTRACT, merchant: MERCHANT,
+          payee: PAYEE, amount: "1000", denom: "uqor", orderId: "ORDER-SHORT",
+          orderIdHash: orderIdHash("ORDER-SHORT"), expiryBlock: 99999999, nonce: "1",
+        },
+        signature: `0x${"ab".repeat(64)}`,
+      }),
+    );
+    expect(() => runCli(["publish-invoice", "--invoice", invoicePath, "--server", "http://127.0.0.1:9"])).toThrow(/4627/);
+  }, 120_000);
+});
