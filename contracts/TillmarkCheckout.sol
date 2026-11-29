@@ -15,11 +15,27 @@ pragma solidity ^0.8.24;
 ///     "contract":"0x...","merchant":"0x...","payee":"0x...",
 ///     "amount":"<decimal wei>","denom":"uqor","orderId":"...",
 ///     "orderIdHash":"0x<64 hex>","expiryBlock":<number>,"nonce":"<decimal>"}
-///  The signed message is rebuilt byte-exactly as:
+///  The canonical invoice message is rebuilt byte-exactly as:
 ///    tillmark-invoice-v1|qorechain-diana|<chainId>|<contract>|<merchant>|
 ///    <payee>|<amount>|<denom>|<orderIdHash>|<expiryBlock>|<nonce>
 ///  (all addresses lowercase hex, amount/nonce/expiryBlock decimal).
-///  invoiceHash = keccak256(message bytes).
+///  invoiceHash = keccak256(canonical message bytes).
+///
+///  SIGNED bytes (what pqcVerify checks): QoreX signArbitrary signs the
+///  data the page passes, prefixed by the wallet itself with
+///    "qorechain-msg-v1|qorechain-diana|"
+///  (proven contract-side: pqcVerify over the prefixed bytes is true, over
+///  the raw bytes false — see probes/signarbitrary-prefix-proof.mjs).
+///  So the merchant signs the CANONICAL message as `data`, and the
+///  contract verifies pqcVerify(pubkey, sig, PREFIX + canonical message).
+///  The same prefix applies to merchant registration: the signed data is
+///    "tillmark:merchant|<name>|<payout>"
+///  and the contract verifies PREFIX + that data.
+///  invoiceHash is unchanged (keccak256 of the canonical message, NOT the
+///  prefixed bytes) — the QR digest, paid[] keys and Paid events are the
+///  same as before. Only the signed bytes changed: signatures made over
+///  the RAW canonical message (the v1 deployed contract, and every fixture
+///  signed before this change) do NOT verify here — see docs/REDEPLOY_AND_RELAYER.md.
 contract TillmarkCheckout {
     // Precompile addresses MUST be lowercase literals (mixed case breaks
     // the byte match / is rejected).
@@ -32,8 +48,45 @@ contract TillmarkCheckout {
     uint256 internal constant ML_DSA_87_PUBLIC_KEY_LENGTH = 2592;
     uint256 internal constant ML_DSA_87_SIGNATURE_LENGTH = 4627;
 
+    /// @notice Prefix QoreX signArbitrary applies to every signed message:
+    ///  "qorechain-msg-v1|<chainId>|" for qorechain-diana. The contract
+    ///  verifies pqcVerify(pubkey, sig, PREFIX + data) — never the raw data.
+    bytes internal constant SIGN_ARBITRARY_PREFIX =
+        "qorechain-msg-v1|qorechain-diana|";
+
+    /// @notice Longest merchant name the registry accepts, in bytes.
+    uint256 internal constant MAX_MERCHANT_NAME_BYTES = 64;
+
+    /// @notice Revert when a merchant ML-DSA-87 signature does not verify
+    ///  over the prefixed signed bytes (pay, registerMerchant). A swapped
+    ///  payee/amount/order id, or a signature made over the raw (unprefixed)
+    ///  message, lands here — never a silent accept.
+    error BadMerchantSignature();
+
     /// @notice True once an invoiceHash has been paid (single use).
     mapping(bytes32 => bool) public paid;
+
+    /// @notice Merchant identity record: the shop name + payout address a
+    ///  merchant bound to their PQ key with a signArbitrary signature.
+    ///  Naming only — pay() does NOT require a merchant to be registered
+    ///  here; it verifies the key + signature directly. A relayer can
+    ///  submit the registration (it can censor, never forge: only the
+    ///  merchant's key makes a valid signature).
+    struct MerchantRecord {
+        string name;
+        address payout;
+        uint64 registeredAt;
+    }
+
+    /// @notice Merchant address => registry record (empty when unregistered).
+    mapping(address => MerchantRecord) public merchants;
+
+    /// @notice Emitted on every merchant registration (and re-registration).
+    event MerchantRegistered(
+        address indexed merchant,
+        string name,
+        address indexed payout
+    );
 
     /// @notice Emitted on every successful payment.
     /// @param invoiceHash keccak256 of the canonical invoice message.
@@ -66,10 +119,268 @@ contract TillmarkCheckout {
         bytes32 invoiceHash;
     }
 
+    // ------------------------------------------------------------------
+    // Shared merchant-key + signature checks (pay, verify, register).
+    // ------------------------------------------------------------------
+
+    /// @notice QoreX signArbitrary signed bytes: PREFIX + data.
+    function _prefixed(
+        bytes memory data
+    ) internal pure returns (bytes memory) {
+        return abi.encodePacked(SIGN_ARBITRARY_PREFIX, data);
+    }
+
+    /// @notice Read a merchant's on-chain PQ key. Reverts (fail closed)
+    ///  when the precompile is not active, the merchant has no registered
+    ///  ML-DSA-87 key, the key is not 2592 bytes, or it has no proof of
+    ///  possession. Returns the on-chain public key on success.
+    function _readMerchantKey(
+        address merchant
+    ) internal view returns (bytes memory pubkey) {
+        (bool ok, bytes memory ret) = PQC_KEY_STATUS.staticcall(
+            abi.encodeWithSignature("pqcKeyStatus(address)", merchant)
+        );
+        // An inactive precompile returns success with empty data; never
+        // decode without a length check. Minimum valid 4-tuple encoding is
+        // 160 bytes (4 head words + 1 length word for an empty pubkey); a
+        // shorter return cannot be a 4-tuple and must revert here, not in
+        // abi.decode.
+        require(ok && ret.length >= 160, "pqcKeyStatus precompile not active");
+        (
+            bool registered,
+            uint8 algorithmId,
+            bytes memory key,
+            bool possessionProven
+        ) = abi.decode(ret, (bool, uint8, bytes, bool));
+        require(registered, "merchant has no registered PQ key");
+        require(algorithmId == ALGORITHM_ML_DSA_87, "merchant key is not ML-DSA-87");
+        require(
+            key.length == ML_DSA_87_PUBLIC_KEY_LENGTH,
+            "merchant key length is not 2592"
+        );
+        require(
+            possessionProven,
+            "merchant key has no proof of possession"
+        );
+        return key;
+    }
+
+    /// @notice Non-reverting key read for the view functions: returns
+    ///  (registered, possessionProven, pubkey) and false/empty when the
+    ///  precompile is inactive or the key fails any check. Never reverts
+    ///  on merchant data — only on an undecodable precompile return.
+    function _readMerchantKeySoft(
+        address merchant
+    )
+        internal
+        view
+        returns (bool registered, bool possessionProven, bytes memory pubkey)
+    {
+        (bool ok, bytes memory ret) = PQC_KEY_STATUS.staticcall(
+            abi.encodeWithSignature("pqcKeyStatus(address)", merchant)
+        );
+        if (!ok || ret.length < 160) return (false, false, bytes(""));
+        (
+            bool reg,
+            uint8 algorithmId,
+            bytes memory key,
+            bool pop
+        ) = abi.decode(ret, (bool, uint8, bytes, bool));
+        if (
+            !reg || algorithmId != ALGORITHM_ML_DSA_87 ||
+            key.length != ML_DSA_87_PUBLIC_KEY_LENGTH
+        ) return (false, false, bytes(""));
+        return (true, pop, key);
+    }
+
+    /// @notice pqcVerify(pubkey, signature, signedMessage). Reverts when
+    ///  the precompile is not active; returns false (never reverts) when
+    ///  the signature does not verify.
+    function _verifySignature(
+        bytes memory pubkey,
+        bytes memory signature,
+        bytes memory signedMessage
+    ) internal view returns (bool) {
+        (bool ok, bytes memory ret) = PQC_VERIFY.staticcall(
+            abi.encodeWithSignature(
+                "pqcVerify(bytes,bytes,bytes)",
+                pubkey,
+                signature,
+                signedMessage
+            )
+        );
+        require(ok && ret.length >= 32, "pqcVerify precompile not active");
+        return abi.decode(ret, (bool));
+    }
+
+    /// @notice Merchant registration data: the exact bytes the merchant
+    ///  passes to signArbitrary (before the wallet's prefix).
+    ///  "tillmark:merchant|<name>|<payout lowercase hex>".
+    function _merchantRegistrationData(
+        string calldata name,
+        address payout
+    ) internal pure returns (bytes memory) {
+        return
+            abi.encodePacked(
+                "tillmark:merchant|",
+                name,
+                "|",
+                _addressToHex(payout)
+            );
+    }
+
+    /// @notice Merchant name rule, shared by registerMerchant and its
+    ///  view pre-check: 1-64 bytes, no "|" and no control characters.
+    function _validMerchantName(
+        bytes memory nameBytes
+    ) internal pure returns (bool) {
+        if (
+            nameBytes.length < 1 ||
+            nameBytes.length > MAX_MERCHANT_NAME_BYTES
+        ) return false;
+        for (uint256 i = 0; i < nameBytes.length; i++) {
+            bytes1 c = nameBytes[i];
+            if (c == 0x7c || uint8(c) < 0x20 || uint8(c) == 0x7f) return false;
+        }
+        return true;
+    }
+
+    /// @notice Register a shop name + payout address, bound to the
+    ///  merchant's PQ key by a QoreX signArbitrary signature.
+    /// @param merchant The merchant's EVM address (owner of the PQ key).
+    /// @param name Shop name, 1-64 bytes, no "|" and no control characters
+    ///  (the "|" separates fields in the signed data).
+    /// @param payout Payout address recorded for this shop.
+    /// @param signature 4627-byte ML-DSA-87 signature over
+    ///  PREFIX + "tillmark:merchant|<name>|<payout>".
+    /// @dev Anyone may submit (typically the relayer, from a funded
+    ///  account, paying the gas): the signature can only come from the
+    ///  merchant's key, so a submitter can censor but never forge.
+    ///  Re-registration overwrites the record (new name/payout, new
+    ///  signature required) and re-emits the event.
+    function registerMerchant(
+        address merchant,
+        string calldata name,
+        address payout,
+        bytes calldata signature
+    ) external {
+        require(merchant != address(0), "merchant is the zero address");
+        require(payout != address(0), "payout is the zero address");
+        bytes memory nameBytes = bytes(name);
+        require(
+            nameBytes.length >= 1 &&
+                nameBytes.length <= MAX_MERCHANT_NAME_BYTES,
+            "merchant name must be 1-64 bytes"
+        );
+        require(
+            _validMerchantName(nameBytes),
+            "merchant name must not contain | or control characters"
+        );
+        require(
+            signature.length == ML_DSA_87_SIGNATURE_LENGTH,
+            "bad signature length"
+        );
+
+        bytes memory pubkey = _readMerchantKey(merchant);
+        bytes memory signedMessage = _prefixed(
+            _merchantRegistrationData(name, payout)
+        );
+        if (!_verifySignature(pubkey, signature, signedMessage)) {
+            revert BadMerchantSignature();
+        }
+
+        merchants[merchant] = MerchantRecord({
+            name: name,
+            payout: payout,
+            registeredAt: uint64(block.timestamp)
+        });
+        emit MerchantRegistered(merchant, name, payout);
+    }
+
+    /// @notice Live signature check for an invoice, callable with eth_call
+    ///  (no gas, no transaction): "signature verified on chain".
+    /// @param invoice Canonical JSON invoice body (same bytes pay takes).
+    /// @param signature 4627-byte ML-DSA-87 signature over the PREFIXED
+    ///  canonical message.
+    /// @return merchant The invoice's merchant address.
+    /// @return registered The merchant's key is registered, ML-DSA-87,
+    ///  2592 bytes (possessionProven reported separately).
+    /// @return possessionProven The merchant's key is PoP-proven.
+    /// @return valid The signature verifies over the prefixed message.
+    /// @return invoiceHash keccak256 of the canonical message (the paid[]
+    ///  key and Paid-event id). bytes32(0) when the signature is the
+    ///  wrong length (nothing to verify).
+    /// @dev Signature-only: this does NOT check expiry, paid, value,
+    ///  chain or contract — pay() still enforces all of those. A
+    ///  malformed invoice reverts (same parse as pay); a wrong-length
+    ///  signature returns valid=false instead of reverting, so a UI can
+    ///  show "invalid signature" without decoding a revert.
+    function verify(
+        bytes calldata invoice,
+        bytes calldata signature
+    )
+        external
+        view
+        returns (
+            address merchant,
+            bool registered,
+            bool possessionProven,
+            bool valid,
+            bytes32 invoiceHash
+        )
+    {
+        Invoice memory inv = _parseInvoice(invoice);
+        merchant = inv.merchant;
+        invoiceHash = inv.invoiceHash;
+        bool pop;
+        bytes memory pubkey;
+        (registered, pop, pubkey) = _readMerchantKeySoft(merchant);
+        possessionProven = pop;
+        if (signature.length != ML_DSA_87_SIGNATURE_LENGTH) {
+            return (merchant, registered, pop, false, invoiceHash);
+        }
+        if (!registered || !pop) return (merchant, registered, pop, false, invoiceHash);
+        valid = _verifySignature(pubkey, signature, _prefixed(inv.message));
+        return (merchant, registered, pop, valid, invoiceHash);
+    }
+
+    /// @notice Live check for a merchant registration signature, callable
+    ///  with eth_call before the relayer submits it: returns whether the
+    ///  merchant's key is registered + PoP-proven and whether this
+    ///  (name, payout, signature) triple would register.
+    function verifyMerchantRegistration(
+        address merchant,
+        string calldata name,
+        address payout,
+        bytes calldata signature
+    )
+        external
+        view
+        returns (bool registered, bool possessionProven, bool valid)
+    {
+        // The same name rule as registerMerchant: a triple that could
+        // never register (bad name, wrong-length signature) is not valid.
+        if (
+            signature.length != ML_DSA_87_SIGNATURE_LENGTH ||
+            !_validMerchantName(bytes(name))
+        ) return (false, false, false);
+        bytes memory pubkey;
+        (registered, possessionProven, pubkey) = _readMerchantKeySoft(
+            merchant
+        );
+        if (!registered || !possessionProven) return (registered, possessionProven, false);
+        valid = _verifySignature(
+            pubkey,
+            signature,
+            _prefixed(_merchantRegistrationData(name, payout))
+        );
+        return (registered, possessionProven, valid);
+    }
+
     /// @notice Pay a merchant-signed invoice.
     /// @param invoice Canonical JSON invoice body (see contract docs).
     /// @param signature The merchant's 4627-byte ML-DSA-87 signature over
-    ///  the rebuilt canonical message.
+    ///  the PREFIXED canonical message (PREFIX + message bytes).
     function pay(
         bytes calldata invoice,
         bytes calldata signature
@@ -87,43 +398,15 @@ contract TillmarkCheckout {
         require(msg.value == inv.amount, "value must equal invoice amount");
 
         // --- merchant key: registered, ML-DSA-87, 2592 bytes, PoP proven ---
-        (bool ok, bytes memory ret) = PQC_KEY_STATUS.staticcall(
-            abi.encodeWithSignature("pqcKeyStatus(address)", inv.merchant)
-        );
-        // An inactive precompile returns success with empty data; never
-        // decode without a length check. Minimum valid 4-tuple encoding is
-        // 160 bytes (4 head words + 1 length word for an empty pubkey); a
-        // shorter return cannot be a 4-tuple and must revert here, not in
-        // abi.decode.
-        require(ok && ret.length >= 160, "pqcKeyStatus precompile not active");
-        (
-            bool registered,
-            uint8 algorithmId,
-            bytes memory pubkey,
-            bool possessionProven
-        ) = abi.decode(ret, (bool, uint8, bytes, bool));
-        require(registered, "merchant has no registered PQ key");
-        require(algorithmId == ALGORITHM_ML_DSA_87, "merchant key is not ML-DSA-87");
-        require(
-            pubkey.length == ML_DSA_87_PUBLIC_KEY_LENGTH,
-            "merchant key length is not 2592"
-        );
-        require(
-            possessionProven,
-            "merchant key has no proof of possession"
-        );
+        bytes memory pubkey = _readMerchantKey(inv.merchant);
 
-        // --- signature: pqcVerify(pubkey, signature, message) ---
-        (ok, ret) = PQC_VERIFY.staticcall(
-            abi.encodeWithSignature(
-                "pqcVerify(bytes,bytes,bytes)",
-                pubkey,
-                signature,
-                inv.message
-            )
-        );
-        require(ok && ret.length >= 32, "pqcVerify precompile not active");
-        require(abi.decode(ret, (bool)), "invoice signature does not match");
+        // --- signature: pqcVerify(pubkey, signature, PREFIX + message) ---
+        // QoreX signArbitrary signs PREFIX + the canonical message, so the
+        // contract verifies the prefixed bytes — a signature over the raw
+        // message (the v1 format) does NOT verify here.
+        if (!_verifySignature(pubkey, signature, _prefixed(inv.message))) {
+            revert BadMerchantSignature();
+        }
 
         // Checks-effects-interactions: mark paid BEFORE the transfer.
         paid[inv.invoiceHash] = true;

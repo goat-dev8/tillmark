@@ -203,8 +203,23 @@ contract TillmarkCheckoutTest is Test {
         bytes sig;
         bytes pk;
         bytes message;
+        /// @dev PREFIX + canonical message: the bytes actually signed.
+        bytes signedMessage;
         bytes32 invoiceHash;
         uint256 expiryBlock;
+    }
+
+    /// @dev QoreX signArbitrary signed bytes: PREFIX + data.
+    function _prefixed(bytes memory data) internal pure returns (bytes memory) {
+        return abi.encodePacked("qorechain-msg-v1|qorechain-diana|", data);
+    }
+
+    /// @dev Registration data: "tillmark:merchant|<name>|<payout>".
+    function _registrationData(
+        string memory name,
+        address payout
+    ) internal pure returns (bytes memory) {
+        return abi.encodePacked("tillmark:merchant|", name, "|", _addrHex(payout));
     }
 
     /// @dev Build a genuine signed invoice and configure the mock to accept it.
@@ -231,7 +246,10 @@ contract TillmarkCheckoutTest is Test {
             "1"
         );
         g.invoiceHash = keccak256(g.message);
-        (g.pk, g.sig) = _sign(g.message);
+        // The merchant signs PREFIX + canonical message (what QoreX
+        // signArbitrary produces); the contract verifies those bytes.
+        g.signedMessage = _prefixed(g.message);
+        (g.pk, g.sig) = _sign(g.signedMessage);
         MockPQC(PQC_KEY_STATUS).setKeyStatus(
             MERCHANT,
             true,
@@ -239,7 +257,7 @@ contract TillmarkCheckoutTest is Test {
             g.pk,
             true
         );
-        MockPQC(PQC_VERIFY).allow(g.pk, g.sig, g.message);
+        MockPQC(PQC_VERIFY).allow(g.pk, g.sig, g.signedMessage);
     }
 
     function _pay(
@@ -271,12 +289,29 @@ contract TillmarkCheckoutTest is Test {
     function test_mockRejectsNonRegisteredTriple() public {
         // The mock itself never accepts anything: a triple never passed to
         // allow() verifies false, even with a real-looking signature.
+        // The accepted triple is (pk, sig, PREFIX + message): the same
+        // signature over the RAW message must NOT verify (v1 format).
         Genuine memory g = _genuine();
         bytes memory otherMsg = bytes("tillmark-invoice-v1|tampered");
         assertFalse(
             MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, otherMsg)
         );
-        assertTrue(MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, g.message));
+        assertTrue(MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, g.signedMessage));
+        assertFalse(MockPQC(PQC_VERIFY).pqcVerify(g.pk, g.sig, g.message));
+    }
+
+    function test_rawMessageSignatureReverts() public {
+        // Migration guard: a signature made over the RAW canonical message
+        // (the v1 deployed contract's format) must NOT pay on this
+        // contract — it verifies the PREFIXED bytes. Old fixtures and the
+        // old CLI/server signers must be re-issued (see
+        // docs/REDEPLOY_AND_RELAYER.md).
+        Genuine memory g = _genuine();
+        (bytes memory pk, bytes memory sig) = _sign(g.message);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
+        MockPQC(PQC_VERIFY).allow(pk, sig, g.message);
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
+        _pay(g.invoice, sig, AMOUNT);
     }
 
     // ---------- attacks: all must revert ----------
@@ -294,7 +329,7 @@ contract TillmarkCheckoutTest is Test {
             g.expiryBlock,
             "1"
         );
-        vm.expectRevert("invoice signature does not match");
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
         _pay(tampered, g.sig, AMOUNT);
     }
 
@@ -310,7 +345,7 @@ contract TillmarkCheckoutTest is Test {
             g.expiryBlock,
             "1"
         );
-        vm.expectRevert("invoice signature does not match");
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
         _pay(tampered, g.sig, AMOUNT + 1);
     }
 
@@ -326,7 +361,7 @@ contract TillmarkCheckoutTest is Test {
             g.expiryBlock,
             "1"
         );
-        vm.expectRevert("invoice signature does not match");
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
         _pay(tampered, g.sig, AMOUNT);
     }
 
@@ -381,7 +416,7 @@ contract TillmarkCheckoutTest is Test {
             true
         );
         // The genuine sig was made by g.pk, not otherPk: verify fails.
-        vm.expectRevert("invoice signature does not match");
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
         _pay(g.invoice, g.sig, AMOUNT);
     }
 
@@ -526,9 +561,9 @@ contract TillmarkCheckoutTest is Test {
             expiryBlock,
             "1"
         );
-        (bytes memory pk, bytes memory sig) = _sign(message);
+        (bytes memory pk, bytes memory sig) = _sign(_prefixed(message));
         MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
-        MockPQC(PQC_VERIFY).allow(pk, sig, message);
+        MockPQC(PQC_VERIFY).allow(pk, sig, _prefixed(message));
         uint256 payeeBefore = PAYEE.balance;
         _pay(invoice, sig, AMOUNT);
         assertEq(PAYEE.balance, payeeBefore + AMOUNT);
@@ -584,7 +619,7 @@ contract TillmarkCheckoutTest is Test {
             g.expiryBlock,
             "1"
         );
-        (bytes memory pk, bytes memory sig) = _sign(message);
+        (bytes memory pk, bytes memory sig) = _sign(_prefixed(message));
         MockPQC(PQC_KEY_STATUS).setKeyStatus(
             MERCHANT,
             true,
@@ -592,7 +627,7 @@ contract TillmarkCheckoutTest is Test {
             pk,
             true
         );
-        MockPQC(PQC_VERIFY).allow(pk, sig, message);
+        MockPQC(PQC_VERIFY).allow(pk, sig, _prefixed(message));
         attacker.arm(invoice, sig);
         _pay(invoice, sig, AMOUNT);
         // Attacker's re-entry reverted; it was paid exactly once.
@@ -640,7 +675,7 @@ contract TillmarkCheckoutTest is Test {
         bytes memory badSig = new bytes(4627);
         for (uint256 i = 0; i < 4627; i++) badSig[i] = g.sig[i];
         badSig[0] = bytes1(uint8(badSig[0]) ^ 0x01);
-        vm.expectRevert("invoice signature does not match");
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
         _pay(g.invoice, badSig, AMOUNT);
     }
 
@@ -670,6 +705,240 @@ contract TillmarkCheckoutTest is Test {
         MockPQC(PQC_VERIFY).setRawVerifyReturn(new bytes(0));
         vm.expectRevert("pqcVerify precompile not active");
         _pay(g.invoice, g.sig, AMOUNT);
+    }
+
+    // ---------- verify() view: live eth_call signature check ----------
+
+    function test_verifyViewAcceptsGenuine() public {
+        Genuine memory g = _genuine();
+        (
+            address merchant,
+            bool registered,
+            bool possessionProven,
+            bool valid,
+            bytes32 invoiceHash
+        ) = checkout.verify(g.invoice, g.sig);
+        assertEq(merchant, MERCHANT);
+        assertTrue(registered);
+        assertTrue(possessionProven);
+        assertTrue(valid);
+        assertEq(invoiceHash, g.invoiceHash);
+        assertTrue(checkout.paid(invoiceHash) == false);
+    }
+
+    function test_verifyViewRejectsTamperedPayee() public {
+        Genuine memory g = _genuine();
+        address attacker = 0x2222222222222222222222222222222222222222;
+        bytes memory tampered = _invoiceJson(
+            address(checkout),
+            MERCHANT,
+            attacker,
+            AMOUNT,
+            "coffee-001",
+            keccak256(bytes("coffee-001")),
+            g.expiryBlock,
+            "1"
+        );
+        (
+            ,
+            bool registered,
+            bool possessionProven,
+            bool valid,
+            bytes32 invoiceHash
+        ) = checkout.verify(tampered, g.sig);
+        // The key is fine — the signature is not for this invoice.
+        assertTrue(registered);
+        assertTrue(possessionProven);
+        assertFalse(valid);
+        assertTrue(invoiceHash != g.invoiceHash);
+    }
+
+    function test_verifyViewShortSignatureReturnsInvalid() public {
+        Genuine memory g = _genuine();
+        bytes memory shortSig = new bytes(4626);
+        for (uint256 i = 0; i < 4626; i++) shortSig[i] = g.sig[i];
+        (
+            ,
+            bool registered,
+            bool possessionProven,
+            bool valid,
+            bytes32 invoiceHash
+        ) = checkout.verify(g.invoice, shortSig);
+        assertTrue(registered);
+        assertTrue(possessionProven);
+        assertFalse(valid);
+        assertEq(invoiceHash, g.invoiceHash);
+    }
+
+    function test_verifyViewRawSignatureIsInvalid() public {
+        // A v1 (raw-message) signature does not verify on the new contract,
+        // in the view exactly as in pay().
+        Genuine memory g = _genuine();
+        (bytes memory pk, bytes memory sig) = _sign(g.message);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
+        MockPQC(PQC_VERIFY).allow(pk, sig, g.message);
+        (, , , bool valid, ) = checkout.verify(g.invoice, sig);
+        assertFalse(valid);
+    }
+
+    function test_verifyViewUnregisteredMerchant() public {
+        Genuine memory g = _genuine();
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            false,
+            0,
+            bytes(""),
+            false
+        );
+        (, bool registered, bool possessionProven, bool valid, ) = checkout
+            .verify(g.invoice, g.sig);
+        assertFalse(registered);
+        assertFalse(possessionProven);
+        assertFalse(valid);
+    }
+
+    function test_verifyViewMalformedInvoiceReverts() public {
+        Genuine memory g = _genuine();
+        vm.expectRevert();
+        checkout.verify(bytes("not json at all"), g.sig);
+    }
+
+    // ---------- registerMerchant: Pattern A shop registry ----------
+
+    function _registerFixture(
+        string memory name,
+        address payout
+    ) internal returns (bytes memory sig) {
+        bytes memory data = _registrationData(name, payout);
+        bytes memory signed = _prefixed(data);
+        bytes memory pk;
+        (pk, sig) = _sign(signed);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
+        MockPQC(PQC_VERIFY).allow(pk, sig, signed);
+    }
+
+    function test_registerMerchantSucceeds() public {
+        bytes memory sig = _registerFixture("My Shop", PAYEE);
+        // MerchantRegistered has one indexed field (merchant): check
+        // topic1 + data only; topic2/topic3 do not exist.
+        vm.expectEmit(true, false, false, true);
+        emit TillmarkCheckout.MerchantRegistered(MERCHANT, "My Shop", PAYEE);
+        checkout.registerMerchant(MERCHANT, "My Shop", PAYEE, sig);
+        (string memory name, address payout, uint64 registeredAt) = checkout
+            .merchants(MERCHANT);
+        assertEq(name, "My Shop");
+        assertEq(payout, PAYEE);
+        assertGt(registeredAt, 0);
+    }
+
+    function test_registerMerchantBadSignatureReverts() public {
+        // Signed for PAYEE, submitted for an attacker's payout: the signed
+        // data differs, so pqcVerify fails.
+        bytes memory sig = _registerFixture("My Shop", PAYEE);
+        address attacker = 0x2222222222222222222222222222222222222222;
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
+        checkout.registerMerchant(MERCHANT, "My Shop", attacker, sig);
+        (string memory name, , ) = checkout.merchants(MERCHANT);
+        assertEq(bytes(name).length, 0);
+    }
+
+    function test_registerMerchantRawSignatureReverts() public {
+        // Signed over the raw registration data (no prefix): the contract
+        // verifies the prefixed bytes, so this must fail.
+        bytes memory data = _registrationData("My Shop", PAYEE);
+        (bytes memory pk, bytes memory sig) = _sign(data);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, true);
+        MockPQC(PQC_VERIFY).allow(pk, sig, data);
+        vm.expectRevert(TillmarkCheckout.BadMerchantSignature.selector);
+        checkout.registerMerchant(MERCHANT, "My Shop", PAYEE, sig);
+    }
+
+    function test_registerMerchantRejectsPipeInName() public {
+        bytes memory sig = _registerFixture("A|B", PAYEE);
+        vm.expectRevert(
+            "merchant name must not contain | or control characters"
+        );
+        checkout.registerMerchant(MERCHANT, "A|B", PAYEE, sig);
+    }
+
+    function test_registerMerchantRejectsEmptyName() public {
+        bytes memory sig = _registerFixture("", PAYEE);
+        vm.expectRevert("merchant name must be 1-64 bytes");
+        checkout.registerMerchant(MERCHANT, "", PAYEE, sig);
+    }
+
+    function test_registerMerchantRejectsZeroPayout() public {
+        bytes memory sig = _registerFixture("My Shop", address(0));
+        vm.expectRevert("payout is the zero address");
+        checkout.registerMerchant(MERCHANT, "My Shop", address(0), sig);
+    }
+
+    function test_registerMerchantUnregisteredReverts() public {
+        bytes memory sig = _registerFixture("My Shop", PAYEE);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(
+            MERCHANT,
+            false,
+            0,
+            bytes(""),
+            false
+        );
+        vm.expectRevert("merchant has no registered PQ key");
+        checkout.registerMerchant(MERCHANT, "My Shop", PAYEE, sig);
+    }
+
+    function test_registerMerchantPoplessReverts() public {
+        bytes memory data = _registrationData("My Shop", PAYEE);
+        bytes memory signed = _prefixed(data);
+        (bytes memory pk, bytes memory sig) = _sign(signed);
+        MockPQC(PQC_KEY_STATUS).setKeyStatus(MERCHANT, true, 1, pk, false);
+        MockPQC(PQC_VERIFY).allow(pk, sig, signed);
+        vm.expectRevert("merchant key has no proof of possession");
+        checkout.registerMerchant(MERCHANT, "My Shop", PAYEE, sig);
+    }
+
+    function test_registerMerchantReregistrationUpdates() public {
+        bytes memory sig1 = _registerFixture("My Shop", PAYEE);
+        checkout.registerMerchant(MERCHANT, "My Shop", PAYEE, sig1);
+        address payout2 = 0x3333333333333333333333333333333333333333;
+        bytes memory sig2 = _registerFixture("My New Shop", payout2);
+        checkout.registerMerchant(MERCHANT, "My New Shop", payout2, sig2);
+        (string memory name, address payout, ) = checkout.merchants(MERCHANT);
+        assertEq(name, "My New Shop");
+        assertEq(payout, payout2);
+    }
+
+    function test_verifyMerchantRegistrationView() public {
+        bytes memory sig = _registerFixture("My Shop", PAYEE);
+        (
+            bool registered,
+            bool possessionProven,
+            bool valid
+        ) = checkout.verifyMerchantRegistration(
+                MERCHANT,
+                "My Shop",
+                PAYEE,
+                sig
+            );
+        assertTrue(registered);
+        assertTrue(possessionProven);
+        assertTrue(valid);
+        // Same signature, different payout: would not register.
+        (, , bool valid2) = checkout.verifyMerchantRegistration(
+            MERCHANT,
+            "My Shop",
+            0x2222222222222222222222222222222222222222,
+            sig
+        );
+        assertFalse(valid2);
+        // Short signature: clean false, no revert.
+        bytes memory shortSig = new bytes(4626);
+        (, , bool valid3) = checkout.verifyMerchantRegistration(
+            MERCHANT,
+            "My Shop",
+            PAYEE,
+            shortSig
+        );
+        assertFalse(valid3);
     }
 
     function test_minimumValidKeyStatusReturnDecodes() public {
