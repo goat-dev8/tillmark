@@ -18,6 +18,11 @@
 /* The header is static, not sticky: a floating pill can cover content on
  * anchor jumps, so the header scrolls away with the page instead. */
 html { scroll-behavior: smooth; }
+/* Entrance animations (stamps, seals) start scaled/rotated while still
+ * off-screen — without this they can briefly widen the page and cause a
+ * horizontal scrollbar on phones. Clip horizontal overflow at the root;
+ * vertical scrolling is unaffected. */
+html, body { overflow-x: clip; }
 body {
   margin: 0; background: var(--tm-paper); color: var(--tm-ink);
   font-family: Archivo, system-ui, sans-serif; font-size: 16px; line-height: 1.55;
@@ -91,11 +96,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .tm-receipt__title { font-weight: 900; letter-spacing: 0.06em; font-size: 13px; margin: 0 0 12px; }
 .tm-receipt__title--bad { color: var(--tm-stamp); }
 .tm-receipt__sig { position: relative; border-top: 1px dashed rgba(27, 24, 21, 0.35); border-bottom: 1px dashed rgba(27, 24, 21, 0.35); padding: 16px 0 8px; margin-top: 16px; }
-.tm-receipt__seal { position: absolute; top: -8px; right: -6px; width: 104px; height: 104px; z-index: 2; }
+.tm-receipt__seal { position: absolute; top: 0; right: 0; width: 104px; height: 104px; z-index: 2; }
 .tm-receipt__bytes { position: relative; height: 210px; display: flex; flex-direction: column; }
 .tm-bytefield { width: 100%; flex: 1; min-height: 0; display: block; }
 .tm-bytefield__probe { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--tm-muted); padding: 6px 0 0; min-height: 22px; }
-.tm-receipt__sig-note { font-size: 13px; color: var(--tm-muted); margin: 8px 0 0; }
 .tm-receipt__qr { display: flex; gap: 16px; align-items: center; padding-top: 16px; }
 .tm-receipt__qr p { margin: 4px 0; }
 .tm-qr { border: 1px solid rgba(27, 24, 21, 0.2); border-radius: 8px; background: var(--tm-surface); }
@@ -118,6 +122,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .tm-ledger span { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--tm-muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
 .tm-ledger strong { font-size: clamp(1.6rem, 2.6vw, 2.2rem); font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
 .tm-ledger .tm-tag { align-self: center; }
+.tm-ledger__note { font-size: 12px; color: var(--tm-muted); white-space: nowrap; }
 .tm-ledger__src { flex: 0 0 auto !important; align-items: center; }
 
 
@@ -207,6 +212,9 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-dash__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; margin-top: 24px; }
 .tm-dash__demo-title { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tm-pay__grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 40px; align-items: start; margin-top: 24px; }
+.tm-pay__grid p { overflow-wrap: anywhere; }
+.tm-pay__qr-cap { font-size: 13px; color: var(--tm-muted); margin: 10px 0 0; max-width: 240px; }
+.tm-pay__qr { max-width: 240px; }
 .tm-pay__actions { display: grid; gap: 12px; margin-top: 20px; }
 .tm-pay__demo-note { font-size: 13px; color: var(--tm-muted); }
 .tm-list { list-style: none; padding: 0; display: grid; gap: 8px; }
@@ -253,13 +261,15 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   html { scroll-behavior: auto; }
 }
 
-/* ---- Hero: generated paper/ink backdrop + living mechanism diagram ---- */
+/* ---- Hero: clean professional paper — flat cream + faint organised
+ * receipt grid, no generated image, no splatter, no gradients. ---- */
 .tm-receipt-scroll {
+  background-color: #F7F3E9;
   background-image:
-    repeating-linear-gradient(0deg, rgba(11, 107, 75, 0.07) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, rgba(11, 107, 75, 0.07) 0 1px, transparent 1px 28px),
-    linear-gradient(rgba(247, 243, 233, 0.42), rgba(247, 243, 233, 0.66)), url('/tillmark-hero-bg.webp');
-  background-size: auto, auto, cover, cover; background-position: center 30%;
+    repeating-linear-gradient(0deg, rgba(11, 107, 75, 0.05) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(11, 107, 75, 0.05) 0 1px, transparent 1px 28px);
+  background-size: auto, auto;
+  border-top: 3px solid #0B6B4B;
 }
 .tm-hero-stage { background: var(--tm-stage); color: var(--tm-surface); border-radius: 20px; margin: 44px 0 8px; padding: 28px 28px 24px; box-shadow: 6px 6px 0 rgba(27, 24, 21, 0.9); border: 3px solid var(--tm-till); }
 .tm-hero-stage__caption { margin: 0 0 20px; font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #CFC8BC; }
@@ -268,7 +278,9 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-hero-node__num { position: absolute; top: -13px; left: 16px; width: 26px; height: 26px; border-radius: 50%; background: var(--tm-tillbright); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .tm-hero-node h3 { margin: 4px 0 2px; font-size: 1.05rem; color: var(--tm-surface); }
 .tm-hero-node__sub { margin: 0 0 12px; font-size: 13px; color: #CFC8BC; }
-.tm-hero-node__body { display: grid; gap: 10px; justify-items: center; align-content: center; flex: 1; text-align: center; }
+.tm-hero-node__body { display: grid; gap: 10px; justify-items: center; align-content: space-between; flex: 1; text-align: center; }
+.tm-hero-sig { margin: 0; font-size: 11px; line-height: 1.6; color: #CFC8BC; word-break: break-all; }
+.tm-hero-qr-cap { margin: 0; font-size: 12px; color: #CFC8BC; }
 .tm-hero-mini { display: grid; gap: 6px; margin: 0; width: 100%; text-align: left; }
 .tm-hero-mini > div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed rgba(255, 253, 246, 0.25); padding-bottom: 6px; font-size: 13px; }
 .tm-hero-mini dt { color: #CFC8BC; }

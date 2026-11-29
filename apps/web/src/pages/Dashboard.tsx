@@ -5,7 +5,7 @@ import { StartHere, type StartState } from '../components/StartHere';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
-import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, InvoiceBodySchema, buildInvoiceMessage, encodeInvoiceId, explorerAddress, fromWei, sha256Hex, toWei, type InvoiceBody } from '../lib/chain';
+import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_DEPLOYED, CanonicalInvoiceBodySchema, buildCanonicalMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, encodePayLink, explorerAddress, fromWei, toLegacyBody, toWei, type CanonicalInvoiceBody } from '../lib/chain';
 import { DEMO_INVOICE, DEMO_MESSAGE } from '../lib/chain';
 
 const FormSchema = z.object({
@@ -16,16 +16,43 @@ const FormSchema = z.object({
   expiryBlocks: z.coerce.number().int().min(1).max(100000),
 });
 
-type Saved = { body: InvoiceBody; createdAt: string };
+/** Diana block read 29 Nov 2026 — fallback only when the RPC is unreachable.
+ *  The old fallback (4,823,100) was months stale: any invoice created with
+ *  it expired instantly. */
+const RECORDED_BLOCK = 10948073;
+
+/** Canonical invoice bodies only. Legacy (SHA-256, no orderId) entries
+ *  saved by older dashboard versions are dropped on load: they could
+ *  never pay on chain, so keeping them would be a dead link. */
+type Saved = { body: CanonicalInvoiceBody; createdAt: string };
 
 function loadSaved(): Saved[] {
-  try { return JSON.parse(localStorage.getItem('tm-invoices') ?? '[]') as Saved[]; } catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem('tm-invoices') ?? '[]') as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((item) => {
+      const entry = item as { body?: unknown; createdAt?: unknown };
+      const body = CanonicalInvoiceBodySchema.safeParse(entry.body);
+      if (!body.success || typeof entry.createdAt !== 'string') return [];
+      return [{ body: body.data, createdAt: entry.createdAt }];
+    });
+  } catch { return []; }
+}
+
+/** Pay link for a canonical body: QR payload (body + digest), the same
+ *  link the QR carries. No invoice server is configured yet
+ *  (VITE_API_BASE unset), so the link opens as an unsigned invoice until
+ *  the merchant publishes a signature — but the link itself is canonical
+ *  and pays once signed. */
+function payLinkFor(body: CanonicalInvoiceBody): string {
+  const digest = canonicalInvoiceDigest(body);
+  return encodePayLink(buildQrPayload({ id: digest.slice(2, 18), url: `${location.origin}/pay/${digest.slice(2, 18)}`, digest, body }));
 }
 
 export function Dashboard() {
-  const [form, setForm] = useState({ merchant: DEMO_INVOICE.merchant, payee: DEMO_INVOICE.payee, amount: '2.50', orderId: 'ORDER-1042', expiryBlocks: 500 });
+  const [form, setForm] = useState({ merchant: DEMO_INVOICE.merchant, payee: DEMO_INVOICE.payee, amount: '0.01', orderId: 'ORDER-1042', expiryBlocks: 500 });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [current, setCurrent] = useState<InvoiceBody | null>(null);
+  const [current, setCurrent] = useState<CanonicalInvoiceBody | null>(null);
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
   const [copied, setCopied] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
@@ -54,13 +81,22 @@ export function Dashboard() {
     }
     setErrors({});
     const f = parsed.data;
-    const orderIdHash = await sha256Hex(f.orderId);
-    const body: InvoiceBody = InvoiceBodySchema.parse({
+    // Canonical body — the shape the checkout contract parses and the CLI
+    // signs. orderIdHash is keccak256(utf8(orderId)) and the orderId itself
+    // travels in the body: the old dashboard hashed with SHA-256 and sent
+    // no orderId, so its invoices could never pay (PayPage refused them
+    // as legacy links). See probes/verify-dashboard-invoice.mjs.
+    const body: CanonicalInvoiceBody = CanonicalInvoiceBodySchema.parse({
+      version: 'tillmark-invoice-v1',
+      chainId: CHAIN_ID,
+      contract: CONTRACT_ADDRESS.toLowerCase(),
       merchant: f.merchant, payee: f.payee,
-      amountWei: toWei(f.amount, 18).toString(),
-      denom: 'uqor', orderIdHash,
-      expiryBlock: (blockNow ?? 4823100) + f.expiryBlocks,
-      nonce: Date.now() % 100000,
+      amount: toWei(f.amount, 18).toString(),
+      denom: 'uqor',
+      orderId: f.orderId,
+      orderIdHash: canonicalOrderIdHash(f.orderId),
+      expiryBlock: (blockNow ?? RECORDED_BLOCK) + f.expiryBlocks,
+      nonce: String(Date.now() % 100000),
     });
     setCurrent(body);
     const next = [{ body, createdAt: new Date().toISOString() }, ...saved].slice(0, 20);
@@ -68,9 +104,9 @@ export function Dashboard() {
     localStorage.setItem('tm-invoices', JSON.stringify(next));
   }
 
-  const payUrl = current ? `${location.origin}/pay/${encodeInvoiceId(current)}` : '';
-  const message = current ? buildInvoiceMessage(current) : '';
-  const demoPayUrl = `${location.origin}/pay/${encodeInvoiceId(DEMO_INVOICE)}`;
+  const payUrl = current ? payLinkFor(current) : '';
+  const message = current ? buildCanonicalMessage(current) : '';
+  const demoPayUrl = `${location.origin}/pay/demo`;
 
   return (
     <div className="tm-page" data-testid="dashboard">
@@ -94,28 +130,31 @@ export function Dashboard() {
           <label>Order id<input value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} /><span>{errors.orderId}</span></label>
           <label>Expiry (blocks from now)<input type="number" value={form.expiryBlocks} onChange={(e) => setForm({ ...form, expiryBlocks: Number(e.target.value) })} min={1} /><span>{errors.expiryBlocks}</span></label>
           <button className="tm-btn tm-btn--primary" type="submit"><span>Create invoice body</span></button>
-          <p className="tm-form__note">Current Diana block: {blockNow?.toLocaleString() ?? 'unreachable — using recorded block'} <Tag kind={blockNow ? 'LIVE' : 'RECORDED'} /></p>
+          <p className="tm-form__note">Current Diana block: {blockNow?.toLocaleString() ?? 'unreachable — using recorded block'}{blockNow ? ' — live from Diana RPC' : ''}</p>
         </form>
         <div>
           {current ? (
             <div data-testid="invoice-created">
-              <QrCode value={payUrl} size={208} />
-              <p className="tm-mono tm-break">{payUrl}</p>
+              <QrCode value={payUrl} scale={2} />
+              <p className="tm-pay__qr-cap">Scan to open this invoice — the QR carries the body and its digest, never a signature.</p>
+              <p className="tm-mono tm-break" title={payUrl}>{payUrl.length > 48 ? `${payUrl.slice(0, 48)}…` : payUrl}</p>
               <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(payUrl); setCopied(true); }}>{copied ? 'Copied' : 'Copy pay link'}</button>{' '}
                 <button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(message); setCopiedMsg(true); }}>{copiedMsg ? 'Copied' : 'Copy message to sign'}</button></p>
+              <p className="tm-form__note">Canonical invoice — orderIdHash is keccak256(orderId), the same check the checkout contract runs before paying. Until it is signed, /pay shows it as unsigned; once signed, this link pays.</p>
               <details>
                 <summary>Canonical message to sign</summary>
                 <pre className="tm-mono tm-raw">{message}</pre>
                 <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The QR never carries the signature.</p>
               </details>
-              <InvoiceReceipt body={current} status="Unpaid" />
+              <InvoiceReceipt body={toLegacyBody(current)} status="Unpaid" />
             </div>
           ) : (
             <div data-testid="demo-invoice-panel">
               <p className="tm-dash__demo-title"><strong>Signed demo invoice</strong> <Tag kind="RECORDED" title="Signed 29 Nov 2026 with the demo fixture key" /></p>
               <p className="tm-form__note">The demo is already signed — copy its message and verify it on /check, or open it to pay. Create your own invoice on the left when you are ready.</p>
-              <QrCode value={demoPayUrl} size={208} />
-              <p className="tm-mono tm-break">{demoPayUrl}</p>
+              <QrCode value={demoPayUrl} scale={2} />
+              <p className="tm-pay__qr-cap">Scan to open the signed demo invoice.</p>
+              <p className="tm-mono tm-break" title={demoPayUrl}>{demoPayUrl.length > 48 ? `${demoPayUrl.slice(0, 48)}…` : demoPayUrl}</p>
               <p><button className="tm-btn tm-btn--sm tm-btn--ghost" onClick={() => { void navigator.clipboard?.writeText(demoPayUrl); setCopiedDemo(true); }}>{copiedDemo ? 'Copied' : 'Copy pay link'}</button>{' '}
                 <button className="tm-btn tm-btn--sm tm-btn--ghost" data-testid="copy-demo-message" onClick={() => { void navigator.clipboard?.writeText(DEMO_MESSAGE); setCopiedDemoMsg(true); }}>{copiedDemoMsg ? 'Copied' : 'Copy message to sign'}</button></p>
               <details>
@@ -124,6 +163,7 @@ export function Dashboard() {
                 <p>Sign this exact message with your ML-DSA-87 key (CLI), then publish the signature at the invoice URL. The QR never carries the signature.</p>
               </details>
               <InvoiceReceipt body={DEMO_INVOICE} status="Signed" />
+              <p className="tm-form__note">Demo expiry is block {DEMO_INVOICE.expiryBlock.toLocaleString()} — the fixture was signed 29 Nov 2026 with a long expiry (≈2,000,000 blocks) so the demo never goes stale. Invoices you create default to 500 blocks from now.</p>
             </div>
           )}
         </div>
@@ -138,7 +178,7 @@ export function Dashboard() {
               const expired = blockNow !== null && s.body.expiryBlock <= blockNow;
               return (
                 <li key={s.createdAt}>
-                  <Link to={`/pay/${encodeInvoiceId(s.body)}`}>{fromWei(BigInt(s.body.amountWei))} QOR · {s.body.orderIdHash.slice(0, 10)}… · expires block {s.body.expiryBlock.toLocaleString()} {expired ? '· expired' : '· live'} · {new Date(s.createdAt).toLocaleString()}</Link>
+                  <Link to={payLinkFor(s.body)}>{fromWei(BigInt(s.body.amount))} QOR · {s.body.orderId} · {s.body.orderIdHash.slice(0, 10)}… · expires block {s.body.expiryBlock.toLocaleString()} {expired ? '· expired' : '· live'} · {new Date(s.createdAt).toLocaleString()}</Link>
                 </li>
               );
             })}

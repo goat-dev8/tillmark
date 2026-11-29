@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
-  buildInvoiceMessage, decodeInvoiceId, encodeInvoiceId, fromUqor, fromWei,
-  InvoiceBodySchema, toWei, DEMO_INVOICE, DEMO_SIGNATURE_HEX, ML_DSA_87_SIG_BYTES,
+  buildInvoiceMessage, buildQrPayload, canonicalInvoiceDigest, canonicalOrderIdHash, decodeInvoiceId, encodeInvoiceId, fromUqor, fromWei,
+  CanonicalInvoiceBodySchema, DEMO_CANONICAL, DEMO_DIGEST, InvoiceBodySchema, toWei, DEMO_INVOICE, DEMO_MESSAGE, DEMO_SIGNATURE_HEX, ML_DSA_87_SIG_BYTES,
+  verifyQrPayload,
 } from '../chain';
 
 const BODY = { ...DEMO_INVOICE };
@@ -62,8 +64,13 @@ describe('zod invoice validation', () => {
 describe('canonical message + invoice ids', () => {
   it('builds the exact plan-spec message', () => {
     expect(buildInvoiceMessage(BODY)).toBe(
-      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12947067|3990266051',
+      'tillmark-invoice-v1|qorechain-diana|9800|0x404d346148ca754257f6c24e673afa4bd32617b9|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f|10000000000000000|uqor|0x491d404997a4a4abbbe953175edd2c626d7faf8d9c2beec8e593b09f4389fb22|12947067|3990266051',
     );
+  });
+  it('the legacy rebuild is byte-identical to the signed fixture message', () => {
+    // toLegacyBody strips the 0x from orderIdHash; the rebuild must put it
+    // back, or the message (and its digest) would not match the signature.
+    expect(buildInvoiceMessage(DEMO_INVOICE)).toBe(DEMO_MESSAGE);
   });
   it('a swapped payee changes the message (so verification must fail)', () => {
     const tampered = { ...BODY, payee: '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef' };
@@ -75,5 +82,45 @@ describe('canonical message + invoice ids', () => {
   it('the fixture signature is exactly 4,627 bytes', () => {
     expect(DEMO_SIGNATURE_HEX.length / 2).toBe(ML_DSA_87_SIG_BYTES);
     expect(DEMO_SIGNATURE_HEX.length).toBe(9254);
+  });
+});
+
+describe('dashboard-created invoices are canonical (keccak orderIdHash)', () => {
+  // Exactly what Dashboard.create() builds: orderIdHash = keccak256(orderId),
+  // orderId carried in the body, canonical key order.
+  function dashboardBody(orderId: string) {
+    return CanonicalInvoiceBodySchema.parse({
+      version: 'tillmark-invoice-v1',
+      chainId: 9800,
+      contract: '0x404d346148ca754257f6c24e673afa4bd32617b9',
+      merchant: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
+      payee: '0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f',
+      amount: '10000000000000000',
+      denom: 'uqor',
+      orderId,
+      orderIdHash: canonicalOrderIdHash(orderId),
+      expiryBlock: 12947067,
+      nonce: '12345',
+    });
+  }
+  function qrFor(body: ReturnType<typeof dashboardBody>) {
+    const digest = canonicalInvoiceDigest(body);
+    return buildQrPayload({ id: digest.slice(2, 18), url: 'https://example.test/pay/x', digest, body });
+  }
+
+  it('the demo fixture itself passes the same check (keccak256(demo-001))', () => {
+    expect(canonicalOrderIdHash(DEMO_CANONICAL.orderId)).toBe(DEMO_CANONICAL.orderIdHash);
+    expect(verifyQrPayload(buildQrPayload({ id: DEMO_DIGEST.slice(2, 18), url: 'https://example.test/pay/demo', digest: DEMO_DIGEST, body: DEMO_CANONICAL }))).toEqual({ ok: true });
+  });
+  it('a dashboard-created body verifies as a QR payload', () => {
+    expect(verifyQrPayload(qrFor(dashboardBody('ORDER-1042')))).toEqual({ ok: true });
+  });
+  it('a SHA-256 orderIdHash (the old dashboard bug) fails verification', () => {
+    const sha = `0x${createHash('sha256').update('ORDER-1042').digest('hex')}`;
+    expect(sha).not.toBe(canonicalOrderIdHash('ORDER-1042'));
+    const body = { ...dashboardBody('ORDER-1042'), orderIdHash: sha };
+    const check = verifyQrPayload(qrFor(body));
+    expect(check.ok).toBe(false);
+    if (!check.ok) expect(check.reason).toMatch(/orderId hash mismatch/);
   });
 });

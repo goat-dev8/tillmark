@@ -15,7 +15,7 @@ function useBreakpoint(): 'mobile' | 'tablet' | 'desktop' {
 
 const TABS: [string, string][] = [
   ['Merchant', '/app'],
-  ['Pay', '/pay'],
+  ['Pay', '/pay/demo'],
   ['Verify', '/check'],
   ['Judges', '/judges'],
 ];

@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { QrCode } from './QrCode';
-import { DEMO_INVOICE, encodeInvoiceId } from '../lib/chain';
+import { DEMO_CANONICAL, DEMO_SIGNATURE_HEX, fromWei, shortAddr, shortHash } from '../lib/chain';
 
 /**
  * HeroDiagram — the Tillmark mechanism as a living node-and-line diagram,
@@ -75,22 +75,26 @@ function MiniSeal() {
 
 export function HeroDiagram() {
   const still = useReducedMotion();
-  const demoUrl = `${location.origin}/pay/${encodeInvoiceId(DEMO_INVOICE)}`;
+  // The demo QR must open the signed demo, not a legacy body link
+  // (PayPage refuses legacy links: no orderId, no digest).
+  const demoUrl = `${location.origin}/pay/demo`;
   return (
     <div className="tm-hero-stage" data-testid="hero-diagram">
       <p className="tm-hero-stage__caption">The whole mechanism, live on the page — no stock art.</p>
       <div className="tm-hero-flow" role="img" aria-label="Invoice, signed with an ML-DSA-87 key, verified on chain by pqcVerify, then paid. A tampered invoice with a swapped payee is reverted.">
         <NodeCard n={1} title="Invoice" sub="Merchant writes the body">
           <dl className="tm-hero-mini">
-            <div><dt>Payee</dt><dd className="tm-mono">0x8a1f…2c3d</dd></div>
-            <div><dt>Amount</dt><dd>2.50 QOR</dd></div>
-            <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+            <div><dt>Payee</dt><dd className="tm-mono">{shortAddr(DEMO_CANONICAL.payee)}</dd></div>
+            <div><dt>Amount</dt><dd>{fromWei(BigInt(DEMO_CANONICAL.amount))} QOR</dd></div>
+            <div><dt>Order</dt><dd className="tm-mono">{shortHash(`0x${DEMO_CANONICAL.orderIdHash}`)}</dd></div>
           </dl>
-          <QrCode value={demoUrl} size={72} />
+          <QrCode value={demoUrl} scale={2} />
+          <p className="tm-hero-qr-cap">Scan to open the demo invoice</p>
         </NodeCard>
         <MarchingConnector label="4,627-byte sig" sub="ML-DSA-87" />
         <NodeCard n={2} title="Sign" sub="ML-DSA-87 key, PoP-proven">
           <MiniSeal />
+          <p className="tm-mono tm-hero-sig">sig {DEMO_SIGNATURE_HEX.slice(0, 26)}…<br />4,627 bytes · the real demo signature</p>
           <dl className="tm-hero-mini">
             <div><dt>Algorithm</dt><dd>ML-DSA-87</dd></div>
             <div><dt>Public key</dt><dd>2,592 bytes</dd></div>
@@ -109,22 +113,21 @@ export function HeroDiagram() {
               transition={{ duration: 0.4, delay: 1.7 }} />
           </svg>
           <dl className="tm-hero-mini">
-            <div><dt>Message</dt><dd>rebuilt from body</dd></div>
-            <div><dt>Expiry</dt><dd>block 12,941,959</dd></div>
-            <div><dt>Nonce</dt><dd>single-use · unused</dd></div>
+            <div><dt>Message</dt><dd>rebuilt</dd></div>
+            <div><dt>Expiry</dt><dd>block {DEMO_CANONICAL.expiryBlock.toLocaleString()}</dd></div>
+            <div><dt>Nonce</dt><dd>single-use</dd></div>
           </dl>
           <p className="tm-mono tm-hero-mini__note">pqcVerify(pk, sig, msg)<br />→ <b>true</b></p>
         </NodeCard>
-        <MarchingConnector label="only then" sub="transfer arms" />
-        <NodeCard n={4} title="Paid" sub="Transfer + Paid event">
-          <p className="tm-hero-paid">PAID</p>
+        <MarchingConnector label="signature valid" sub="transfer runs" />
+        <NodeCard n={4} title="Pay" sub="You pay 0.01 QOR on Diana">
+          <Link className="tm-btn tm-btn--primary tm-btn--sm" to="/pay/demo"><span>Pay 0.01 QOR</span></Link>
           <dl className="tm-hero-mini">
-            <div><dt>Amount</dt><dd>2.50 QOR</dd></div>
-            <div><dt>Gas used</dt><dd>585,799</dd></div>
-            <div><dt>Tx</dt><dd><a className="tm-mono" href="https://explore.qore.network/tx/0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1" target="_blank" rel="noreferrer">0x99b1…</a></dd></div>
-            <div><dt>Block</dt><dd>10,940,869</dd></div>
+            <div><dt>Amount</dt><dd>0.01 QOR</dd></div>
+            <div><dt>Gas est.</dt><dd>~590k</dd></div>
+            <div><dt>Receipt</dt><dd>Paid event</dd></div>
           </dl>
-          <p className="tm-hero-mini__note"><span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span><br />genuine pay #2 on Diana — not a live block</p>
+          <p className="tm-hero-mini__note">After you pay, the Paid event is the receipt — live pay by the same merchant key: 0.01 QOR · gas 585,901 · tx <a className="tm-mono" href="https://explore.qore.network/tx/0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db" target="_blank" rel="noreferrer">0x5605…</a> · block 10,947,271<br /><span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
         </NodeCard>
       </div>
       <motion.div className="tm-hero-tamper"
@@ -134,11 +137,11 @@ export function HeroDiagram() {
         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}>
         <div className="tm-hero-tamper__card">
           <p><strong>Same invoice — one address changed</strong></p>
-          <p className="tm-mono">Payee <s>0x8a1f…2c3d</s> → <span className="tm-hero-tamper__dead">0xdead…beef</span></p>
+          <p className="tm-mono">Payee <s>{shortAddr(DEMO_CANONICAL.payee)}</s> → <span className="tm-hero-tamper__dead">0xdead…beef</span></p>
           <p className="tm-mono tm-hero-tamper__log">pqcVerify(pk, sig, msg) → <b>false</b><br />revert: invoice signature does not match payee<br />transfer: never reached · paid: 0</p>
         </div>
         <motion.span className="tm-hero-tamper__stamp" aria-hidden="true"
-          initial={still ? false : { opacity: 0, scale: 1.6, rotate: 10 }}
+          initial={still ? false : { opacity: 0, scale: 1.15, rotate: 10 }}
           whileInView={{ opacity: 1, scale: 1, rotate: 6 }}
           viewport={{ once: true, amount: 0.6 }}
           transition={{ type: 'spring', stiffness: 300, damping: 14, delay: 0.25 }}>REVERTED</motion.span>

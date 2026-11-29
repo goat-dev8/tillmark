@@ -1,13 +1,13 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Count, Rise, Tag, TmIcon } from '../components/bits';
 import { ByteField } from '../components/ByteField';
 import { HeroDiagram } from '../components/HeroDiagram';
 import { QrCode } from '../components/QrCode';
 import { Nav } from '../components/Nav';
 import { useChainStatus, useStats } from '../lib/api';
-import { CONTRACT_DEPLOYED, DEMO_INVOICE, DEMO_SIGNATURE_HEX, LIVE_MERCHANT, encodeInvoiceId, explorerAddress, shortHash } from '../lib/chain';
+import { CONTRACT_DEPLOYED, DEMO_INVOICE, DEMO_SIGNATURE_HEX, LIVE_MERCHANT, explorerAddress, explorerTx, fromWei, shortAddr, shortHash } from '../lib/chain';
 
 /** Below-fold closing section, code-split out of the first paint. */
 const ExpandingCtaLazy = lazy(() => import('../components/BelowFold').then((m) => ({ default: m.ExpandingCta })));
@@ -58,18 +58,15 @@ function Seal() {
  * as its footer ledger.
  */
 function Receipt() {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const scatter = useTransform(scrollYProgress, [0, 1], [0, 1]);
-  const [scatterV, setScatterV] = useState(0);
-  useEffect(() => scatter.on('change', (v) => setScatterV(v)), [scatter]);
   const { data } = useStats();
   const stats = data?.data;
   const source = data?.source ?? 'snapshot';
   const chain = useChainStatus();
-  const demoUrl = `${location.origin}/pay/${encodeInvoiceId(DEMO_INVOICE)}`;
+  // The demo QR must open the signed demo, not a legacy body link
+  // (PayPage refuses legacy links: no orderId, no digest).
+  const demoUrl = `${location.origin}/pay/demo`;
   return (
-    <section ref={ref} className="tm-receipt-scroll" id="receipt">
+    <section className="tm-receipt-scroll" id="receipt">
       <div className="tm-wrap tm-receipt__head">
         <p className="tm-receipt__kicker">Malware swapped the address on my invoice — and I paid a scammer.</p>
         <Rise as="h1" className="tm-receipt__h" text="Pay only the signed invoice." />
@@ -91,23 +88,23 @@ function Receipt() {
           <Reveal>
             <p className="tm-receipt__title">TILLMARK · SIGNED INVOICE</p>
             <dl className="tm-kv">
-              <div><dt>Merchant</dt><dd className="tm-mono">{LIVE_MERCHANT.slice(0, 10)}…{LIVE_MERCHANT.slice(-4)}</dd></div>
-              <div><dt>Payee</dt><dd className="tm-mono">0x8a1f…2c3d</dd></div>
-              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
-              <div><dt>Order</dt><dd className="tm-mono">9f86d081…0f00a08</dd></div>
-              <div><dt>Expiry</dt><dd>block 12,941,959</dd></div>
+              <div><dt>Merchant</dt><dd className="tm-mono">{shortAddr(DEMO_INVOICE.merchant)}</dd></div>
+              <div><dt>Payee</dt><dd className="tm-mono">{shortAddr(DEMO_INVOICE.payee)}</dd></div>
+              <div><dt>Amount</dt><dd>{fromWei(BigInt(DEMO_INVOICE.amountWei))} QOR · testnet</dd></div>
+              <div><dt>Order</dt><dd className="tm-mono">{shortHash(`0x${DEMO_INVOICE.orderIdHash}`)}</dd></div>
+              <div><dt>Expiry</dt><dd>block {DEMO_INVOICE.expiryBlock.toLocaleString()}</dd></div>
             </dl>
+            <p className="tm-receipt__note">Demo fixture: merchant and payee are the same address — a self-pay test invoice, so anyone can try the flow without a second account. A real invoice pays a different address.</p>
           </Reveal>
           <Reveal className="tm-receipt__sig">
             <Seal />
-            <ByteField scatter={scatterV} className="tm-receipt__bytes" />
-            <p className="tm-receipt__sig-note">4,627 signature bytes · ML-DSA-87 · hover to inspect a byte</p>
+            <ByteField className="tm-receipt__bytes" />
           </Reveal>
           <Reveal className="tm-receipt__qr">
-            <QrCode value={demoUrl} size={132} />
+            <QrCode value={demoUrl} scale={2} />
             <div>
-              <p><strong>2.50 QOR</strong> · testnet</p>
-              <p className="tm-mono">order 9f86d081…0f00a08</p>
+              <p><strong>{fromWei(BigInt(DEMO_INVOICE.amountWei))} QOR</strong> · testnet</p>
+              <p className="tm-mono">order {shortHash(`0x${DEMO_INVOICE.orderIdHash}`)}</p>
               <p>Scan it. The QR carries the invoice body — the signature travels by link.</p>
             </div>
           </Reveal>
@@ -116,9 +113,9 @@ function Receipt() {
             <p className="tm-receipt__title tm-receipt__title--bad">TILLMARK · TAMPERED</p>
             <span className="tm-receipt__stamp" aria-hidden="true">REVERTED</span>
             <dl className="tm-kv">
-              <div><dt>Payee</dt><dd className="tm-mono tm-receipt__dead"><s>0x8a1f…2c3d</s> → 0xdead…beef</dd></div>
-              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
-              <div><dt>Order</dt><dd className="tm-mono">9f86d081…0f00a08</dd></div>
+              <div><dt>Payee</dt><dd className="tm-mono tm-receipt__dead"><s>{shortAddr(DEMO_INVOICE.payee)}</s> → 0xdead…beef</dd></div>
+              <div><dt>Amount</dt><dd>{fromWei(BigInt(DEMO_INVOICE.amountWei))} QOR · testnet</dd></div>
+              <div><dt>Order</dt><dd className="tm-mono">{shortHash(`0x${DEMO_INVOICE.orderIdHash}`)}</dd></div>
             </dl>
             <div className="tm-terminal" data-testid="stage-terminal">
               <p><span>$</span> tillmark pay --invoice demo --tampered</p>
@@ -133,9 +130,9 @@ function Receipt() {
           <Reveal className="tm-receipt__foot">
             <div className="tm-ledger">
               <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 3} /></strong></div>
-              <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 2} /></strong></div>
-              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 5} /></strong></div>
-              <div><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <Tag kind="LIVE" /> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
+              <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 7} /></strong></div>
+              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 3} /></strong></div>
+              <div><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
               <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
             </div>
             <p className="tm-receipt__note">Counts are from team test runs on Diana testnet, 29 Nov 2026 — not outside users. They are read from the recorded snapshot until the indexer is live; the snapshot file is <span className="tm-mono">public/snapshot.json</span>.</p>
@@ -211,7 +208,7 @@ function PayerView() {
     <section className="tm-payer" id="payer">
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2" text="What the payer sees before paying." />
-        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms.</p>
+        <p className="tm-lead">The pay screen shows the merchant's verified key first — then the payee and the amount. If the address was swapped, the same screen says so and the Pay button never arms. The phones below show the genuine pay by the live test merchant on Diana (0.01 QOR, tx 0x5605…, block 10,947,271) — a different invoice from the demo fixture above, signed by the same merchant key.</p>
         <div className="tm-payer__pair">
           <motion.div className="tm-phone" data-testid="phone-genuine"
             initial={still ? false : { opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -223,12 +220,12 @@ function PayerView() {
             <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
             <p className="tm-phone__ok">✓ Merchant key verified · possessionProven</p>
             <dl className="tm-kv">
-              <div><dt>Payee</dt><dd className="tm-mono">0x8a1f…2c3d</dd></div>
-              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
-              <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+              <div><dt>Payee</dt><dd className="tm-mono">{shortAddr(LIVE_MERCHANT)}</dd></div>
+              <div><dt>Amount</dt><dd>0.01 QOR · testnet</dd></div>
+              <div><dt>Invoice</dt><dd className="tm-mono">1712…d670</dd></div>
             </dl>
-            <span className="tm-phone__btn">Pay 2.50 QOR</span>
-            <p className="tm-phone__foot">Paid event · tx 0x99b1… · block 10,940,869 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
+            <span className="tm-phone__btn">Pay 0.01 QOR</span>
+            <p className="tm-phone__foot">Paid event · tx <a className="tm-mono" href={explorerTx('0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db')} target="_blank" rel="noreferrer">0x5605…</a> · block 10,947,271 · <span className="tm-tag tm-tag--recorded">Recorded · 29 Nov 2026</span></p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
           <motion.div className="tm-phone tm-phone--bad" data-testid="phone-swapped"
@@ -241,12 +238,12 @@ function PayerView() {
             <p className="tm-phone__bar">Tillmark Pay · Diana testnet</p>
             <p className="tm-phone__bad">✕ Signature does not match payee</p>
             <dl className="tm-kv">
-              <div><dt>Payee</dt><dd className="tm-mono"><s>0x8a1f…2c3d</s> → 0xdead…beef</dd></div>
-              <div><dt>Amount</dt><dd>2.50 QOR · testnet</dd></div>
-              <div><dt>Order</dt><dd className="tm-mono">9f86…0f00</dd></div>
+              <div><dt>Payee</dt><dd className="tm-mono"><s>{shortAddr(LIVE_MERCHANT)}</s> → 0xdead…beef</dd></div>
+              <div><dt>Amount</dt><dd>0.01 QOR · testnet</dd></div>
+              <div><dt>Invoice</dt><dd className="tm-mono">1712…d670</dd></div>
             </dl>
             <span className="tm-phone__btn tm-phone__btn--off">Pay — disabled</span>
-            <p className="tm-phone__foot">Reverted before any transfer · paid: 0</p>
+            <p className="tm-phone__foot">Refused on screen · on-chain proof: tx <a className="tm-mono" href={explorerTx('0x7df77df3e1102812471a8c961359b4cf1a69a7e29e550cb9091c43e8fafd8fe2')} target="_blank" rel="noreferrer">0x7df7…</a> reverted · block 10,947,273 · paid: 0</p>
             <span className="tm-phone__home" aria-hidden="true" />
           </motion.div>
         </div>

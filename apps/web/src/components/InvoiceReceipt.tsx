@@ -15,7 +15,7 @@ export function InvoiceReceipt({ body, txHash, status }: { body: InvoiceBody; tx
         <div><dt>Nonce</dt><dd>{body.nonce}</dd></div>
         {txHash && <div><dt>Tx</dt><dd className="tm-mono">{shortHash(txHash)}</dd></div>}
       </dl>
-      <details>
+      <details open>
         <summary>Raw canonical message</summary>
         <pre className="tm-mono tm-raw">{buildInvoiceMessage(body)}</pre>
       </details>

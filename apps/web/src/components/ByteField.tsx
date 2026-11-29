@@ -65,7 +65,10 @@ export function ByteField({ scatter = 0, className }: { scatter?: number; classN
         const isHover = i === hover;
         const alpha = 0.25 + (b / 255) * 0.65;
         ctx.fillStyle = isHover ? '#0B6B4B' : `rgba(11,107,75,${alpha.toFixed(3)})`;
-        const s = isHover ? Math.max(cw, ch) * 1.5 : Math.max(1.2, cw * 0.62);
+        // Dots are sized by the SMALLER pitch: sizing by the column pitch
+        // alone made 6px squares on a 2.6px row pitch — solid vertical
+        // bars instead of a byte grid.
+        const s = isHover ? Math.max(cw, ch) * 1.5 : Math.max(1.2, Math.min(cw, ch) * 0.62);
         ctx.fillRect(x - s / 2, y - s / 2, s, s);
       }
       if (t >= 1 && sc === 0 && hover < 0 && !settled) {

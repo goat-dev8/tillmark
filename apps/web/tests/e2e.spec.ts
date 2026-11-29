@@ -102,7 +102,7 @@ test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => 
   await expect(page.locator('.tm-hero-flow__label').nth(1)).toContainText('pqcVerify');
   // Paid card names the recorded block honestly
   await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 29 Nov 2026');
-  await expect(page.getByTestId('hero-node-4')).toContainText('585,799');
+  await expect(page.getByTestId('hero-node-4')).toContainText('585,901');
 });
 
 test('dashboard shows Copy message to sign on first load', async ({ page }) => {
@@ -110,6 +110,33 @@ test('dashboard shows Copy message to sign on first load', async ({ page }) => {
   await expect(page.getByTestId('demo-invoice-panel')).toBeVisible();
   await expect(page.getByTestId('copy-demo-message')).toBeVisible();
   await expect(page.getByTestId('copy-demo-message')).toContainText('Copy message to sign');
+});
+
+test('dashboard creates a canonical invoice that opens as a payable QR link', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Create invoice body' }).click();
+  await expect(page.getByTestId('invoice-created')).toBeVisible();
+  await expect(page.getByTestId('invoice-created')).toContainText('keccak256(orderId)');
+  // Follow the pay link it just created: it must open the pay page as a
+  // QR invoice (digest recomputed, signature missing until signed) — never
+  // the legacy refusal the old SHA-256 dashboard produced.
+  const href = await page.locator('[data-testid="invoice-created"] .tm-break').first().getAttribute('title');
+  expect(href).toMatch(/\/pay\//);
+  await page.goto(href!, { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('pay-page')).toBeVisible();
+  await expect(page.getByTestId('pay-page')).not.toContainText('legacy pay link');
+  await expect(page.getByTestId('pay-page')).toContainText('recomputed from the received body');
+  await expect(page.getByTestId('pay-page')).toContainText('Signature: not found for this invoice');
+  // The receipt shows the keccak256(orderId) hash for ORDER-1042.
+  await expect(page.getByTestId('pay-page')).toContainText('0x5218b4');
+});
+
+test('/check verifies the real demo digest (keccak256, not SHA-256)', async ({ page }) => {
+  await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Try the demo invoice digest' }).click();
+  await expect(page.getByTestId('check-result')).toBeVisible();
+  await expect(page.getByTestId('check-result')).toContainText('keccak256 of the canonical message');
+  await expect(page.getByTestId('check-result')).toContainText('0x7b16d56984153e39c41af802c709ae10b56a56e5b5df2b59add89797ae0b7872');
 });
 
 test('payer phones are real device frames with notch + status bar', async ({ page }) => {
@@ -157,20 +184,90 @@ test('hero background is clean cream: no generated image, no splatter', async ({
   expect(bg.color).toBe('rgb(247, 243, 233)');
 });
 
-test('hero node bodies have no dead gap above the seal / PAID stamp', async ({ page }) => {
+test('hero node bodies have no dead gap between stacked blocks', async ({ page }) => {
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const gaps = await page.evaluate(() => {
     const out: Record<string, number> = {};
-    const sign = document.querySelector('[data-testid="hero-node-2"] .tm-hero-node__body')!;
-    const seal = sign.querySelector('.tm-hero-seal, .tm-hero-seal--live')!;
-    const sig = sign.querySelector('.tm-hero-sig')!;
-    out.signSealToSig = sig.getBoundingClientRect().top - seal.getBoundingClientRect().bottom;
-    const paid = document.querySelector('[data-testid="hero-node-4"] .tm-hero-node__body')!;
-    const stamp = paid.querySelector('.tm-hero-paid')!;
-    const table = paid.querySelector('.tm-hero-mini')!;
-    out.paidStampToTable = table.getBoundingClientRect().top - stamp.getBoundingClientRect().bottom;
+    for (const n of [1, 2, 3, 4]) {
+      const body = document.querySelector(`[data-testid="hero-node-${n}"] .tm-hero-node__body`)!;
+      const kids = [...body.children].map((c) => c.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      let max = 0;
+      for (let i = 1; i < kids.length; i++) max = Math.max(max, kids[i].top - kids[i - 1].bottom);
+      out[`node${n}`] = max;
+    }
     return out;
   });
-  expect(gaps.signSealToSig).toBeLessThan(60);
-  expect(gaps.paidStampToTable).toBeLessThan(60);
+  for (const [node, gap] of Object.entries(gaps)) expect(gap, node).toBeLessThan(60);
+});
+
+test('hero QR is bounded: the qrcode width trap no longer blows it to 316px', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const w = await page.evaluate(() => {
+    const c = document.querySelector('[data-testid="hero-node-1"] .tm-qr') as HTMLCanvasElement;
+    return c.getBoundingClientRect().width;
+  });
+  expect(w).toBeLessThanOrEqual(200);
+  await expect(page.getByTestId('hero-node-1')).toContainText('0.01 QOR');
+  await expect(page.getByTestId('hero-node-4')).toContainText('Pay 0.01 QOR');
+});
+
+test('receipt byte field: one caption only, no scatter hole', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const receipt = page.getByTestId('receipt');
+  await receipt.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(2500);
+  const probeCount = await page.locator('.tm-bytefield__probe').count();
+  expect(probeCount).toBe(1);
+  await expect(page.locator('text=hover to inspect a byte')).toHaveCount(1);
+  // the canvas is actually painted — no big white hole in the middle
+  const painted = await page.evaluate(() => {
+    const cv = document.querySelector('.tm-bytefield') as HTMLCanvasElement;
+    const ctx = cv.getContext('2d')!;
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    let mid = 0, total = 0;
+    for (let y = Math.floor(cv.height * 0.35); y < Math.floor(cv.height * 0.65); y++) {
+      for (let x = Math.floor(cv.width * 0.35); x < Math.floor(cv.width * 0.65); x++) {
+        total++;
+        if (d[(y * cv.width + x) * 4 + 3] > 0) mid++;
+      }
+    }
+    return { mid, total };
+  });
+  expect(painted.mid).toBeGreaterThan(painted.total * 0.05);
+});
+
+test('ledger has no green LIVE badge: counts are recorded, block is text', async ({ page }) => {
+  await page.goto('/?nolenis', { waitUntil: 'networkidle' });
+  const ledger = page.locator('.tm-ledger');
+  await expect(ledger.locator('.tm-tag--live')).toHaveCount(0);
+  await expect(ledger).toContainText('Recorded snapshot');
+});
+
+test('app nav: Pay goes to the real pay page, Verify to the verifier', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: 'Pay' }).first().click();
+  await expect(page).toHaveURL(/\/pay\/demo$/);
+  await page.getByRole('link', { name: 'Verify' }).first().click();
+  await expect(page).toHaveURL(/\/check$/);
+});
+
+test('pay/demo: no false "no registered key" claim, raw message visible', async ({ page }) => {
+  await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
+  const pay = page.getByTestId('pay-page');
+  await expect(pay).not.toContainText('merchant has no registered PQ key');
+  await expect(pay).toContainText('self-pay test invoice');
+  const receipt = page.getByTestId('invoice-receipt');
+  await expect(receipt.locator('details')).toHaveAttribute('open', '');
+  await expect(receipt).toContainText('tillmark-invoice-v1|qorechain-diana|9800');
+  await expect(pay).toContainText('Scan to open this invoice');
+});
+
+test('dashboard: demo pay link is truncated, block note is spaced text', async ({ page }) => {
+  await page.goto('/app?nolenis', { waitUntil: 'networkidle' });
+  const panel = page.getByTestId('demo-invoice-panel');
+  const linkText = await panel.locator('.tm-break').first().textContent();
+  expect(linkText!.length).toBeLessThanOrEqual(52);
+  const note = await page.locator('.tm-form__note').first().textContent();
+  expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
+  await expect(panel).toContainText('Demo expiry is block 12,947,067');
 });

@@ -127,16 +127,21 @@ export function PayPage() {
   }, [source, body, id]);
 
   const keyGood = keyStatus.registered && keyStatus.algorithmId === 1 && keyStatus.possessionProven === true && keyStatus.pubkeyBytes === ML_DSA_87_PUBKEY_BYTES;
+  // A failed READ must never be reported as "no registered key" — that is
+  // a false negative (the merchant IS registered; the RPC just did not
+  // answer). Surface the read failure honestly instead.
   const keyProblem = !keyStatus.pending && !keyGood
-    ? !keyStatus.registered
-      ? 'merchant has no registered PQ key'
-      : keyStatus.algorithmId !== 1
-        ? 'merchant key is not ML-DSA-87'
-        : keyStatus.possessionProven !== true
-          ? 'merchant key has no proof of possession'
-          : keyStatus.pubkeyBytes !== ML_DSA_87_PUBKEY_BYTES
-            ? 'merchant key length is not 2592'
-            : 'key status unknown'
+    ? keyStatus.error
+      ? `key status could not be read from the chain — ${keyStatus.error}`
+      : !keyStatus.registered
+        ? 'merchant has no registered PQ key'
+        : keyStatus.algorithmId !== 1
+          ? 'merchant key is not ML-DSA-87'
+          : keyStatus.possessionProven !== true
+            ? 'merchant key has no proof of possession'
+            : keyStatus.pubkeyBytes !== ML_DSA_87_PUBKEY_BYTES
+              ? 'merchant key length is not 2592'
+              : 'key status unknown'
     : null;
   const expired = body !== null && blockNow !== null && blockNow >= body.expiryBlock;
 
@@ -270,8 +275,9 @@ export function PayPage() {
       <div className="tm-pay__grid">
         <div>
           <InvoiceReceipt body={displayBody} status={result?.kind === 'paid' ? 'Paid' : result?.kind === 'refused' ? 'Refused' : 'Unpaid'} />
-          <p>Digest: <span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body and matched against the QR before any payment. <Tag kind="LIVE" /></p>
-          <p>Merchant key: {keyStatus.pending ? <>loading from the chain…</> : keyGood ? <>registered · ML-DSA-87 · PoP-proven <Tag kind="LIVE" /></> : <>{keyProblem} <Tag kind="RECORDED" /></>}.</p>
+          {source.kind === 'demo' && <p className="tm-pay__demo-note">Demo fixture: merchant and payee are the same address — this is a self-pay test invoice, so anyone can try the flow without a second account. A real invoice pays a different address.</p>}
+          <p>Digest: <span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body and matched against the QR before any payment. <Tag kind="RECORDED" title="Digest of the recorded demo invoice" /></p>
+          <p className="tm-pay__keyline">Merchant key: {keyStatus.pending ? <>loading from the chain…</> : keyStatus.error ? <>could not be read from the chain — {keyStatus.error}. The pay stays blocked until the chain answers. <Tag kind="RECORDED" /></> : keyGood ? <>registered · ML-DSA-87 · PoP-proven <Tag kind="LIVE" /></> : <>{keyProblem} <Tag kind="RECORDED" /></>}.</p>
           <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="RECORDED" title="Signature bytes fetched for this invoice" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
           {expired && <p className="tm-notice" role="alert">This invoice expired at block {body!.expiryBlock} (chain is at {blockNow}).</p>}
           {result && (
@@ -285,7 +291,10 @@ export function PayPage() {
           {walletError && <p className="tm-notice" role="alert">{walletError}</p>}
         </div>
         <div>
-          <QrCode value={payUrl} size={208} />
+          <div className="tm-pay__qr">
+            <QrCode value={payUrl} scale={2} />
+            <p className="tm-pay__qr-cap">Scan to open this invoice — the QR carries the invoice body only, never the signature.</p>
+          </div>
           <div className="tm-pay__actions">
             {!wallet ? (
               <button className="tm-btn tm-btn--ghost" onClick={() => void connect()}><span>Connect wallet</span></button>

@@ -79,6 +79,11 @@ export type InvoiceBody = z.infer<typeof InvoiceBodySchema>;
 
 /** Legacy display message — plan spec, byte-exact. Addresses lowercase. */
 export function buildInvoiceMessage(body: InvoiceBody, contract = CONTRACT_ADDRESS): string {
+  // orderIdHash may arrive with or without the 0x prefix (toLegacyBody
+  // strips it); the canonical message always carries it — without the
+  // prefix the rebuilt message (and its digest) would not match the
+  // signature that was actually made.
+  const orderIdHash = body.orderIdHash.startsWith('0x') ? body.orderIdHash.toLowerCase() : `0x${body.orderIdHash.toLowerCase()}`;
   return [
     'tillmark-invoice-v1',
     CHAIN_NAME,
@@ -88,7 +93,7 @@ export function buildInvoiceMessage(body: InvoiceBody, contract = CONTRACT_ADDRE
     body.payee.toLowerCase(),
     body.amountWei,
     body.denom,
-    body.orderIdHash,
+    orderIdHash,
     String(body.expiryBlock),
     String(body.nonce),
   ].join('|');
@@ -318,19 +323,27 @@ export function demoSignatureBytes(): Uint8Array {
 
 /* ---------- minimal JSON-RPC (CORS-ok EVM endpoint, no REST needed) ---------- */
 async function rpc(method: string, params: unknown[]): Promise<unknown> {
-  const res = await fetch(RPC_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
-  if (!res.ok) throw new Error(`RPC ${res.status}`);
-  const json = (await res.json()) as { result?: unknown; error?: { message: string; data?: string } };
-  if (json.error) {
-    const err = new Error(json.error.message) as Error & { data?: string };
-    err.data = json.error.data;
-    throw err;
+  // A hung RPC must become a visible error, never an infinite "loading…".
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(RPC_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`RPC ${res.status}`);
+    const json = (await res.json()) as { result?: unknown; error?: { message: string; data?: string } };
+    if (json.error) {
+      const err = new Error(json.error.message) as Error & { data?: string };
+      err.data = json.error.data;
+      throw err;
+    }
+    return json.result;
+  } finally {
+    clearTimeout(timer);
   }
-  return json.result;
 }
 export async function fetchChainId(): Promise<number> {
   const r = (await rpc('eth_chainId', [])) as string;
