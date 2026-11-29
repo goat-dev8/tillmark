@@ -15,7 +15,10 @@ services:
         value: https://tillmark-invoice-server.onrender.com
       - key: INDEXER_URL
         value: https://tillmark-indexer.onrender.com
-      # CHECKOUT_ADDRESS: set after the TillmarkCheckout contract is deployed
-      # (0x…). Until then /api/invoices/<id>/status answers from the indexer.
+      # CHECKOUT_ADDRESS: the deployed TillmarkCheckout on Diana
+      # (0x404d346148ca754257f6c24e673afA4bd32617B9, deploy tx
+      # 0xd90c7c7ff79bba42c1d3b7c2e1fc45667a93216497c709e05e0f33a384f34dc9).
+      # With it set, /api/invoices/<id>/status can answer from paid() via
+      # eth_call even while the indexer service is not deployed yet.
       - key: CHECKOUT_ADDRESS
-        value: ""
+        value: "0x404d346148ca754257f6c24e673afa4bd32617b9"
