@@ -1,5 +1,5 @@
-import { animate, motion, useInView, useReducedMotion, useSpring, useMotionValue } from 'framer-motion';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { animate, motion, useInView, useReducedMotion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 
 export function Tag({ kind, title }: { kind: 'LIVE' | 'RECORDED' | 'ILLUSTRATION' | 'SNAPSHOT'; title?: string }) {
   return (
@@ -48,49 +48,27 @@ export function Rise({ text, as = 'h2', className, delay = 0 }: {
   );
 }
 
-export function Magnetic({ children, strength = 0.28 }: { children: ReactNode; strength?: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const still = useReducedMotion();
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+const DRAW = { off: { strokeDashoffset: 1 }, on: { strokeDashoffset: 0 } };
+
+/** Flat Tillmark icons — drawn from the product artefacts (receipt, QR,
+ *  stamp seal, chain check). Stroke-only, currentColor, no 3D stock. */
+export function TmIcon({ kind }: { kind: 'invoice' | 'scan' | 'shield' | 'receipt' }) {
+  const common = { viewBox: '0 0 24 24', className: 'tm-icon', 'aria-hidden': true } as const;
+  const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+  if (kind === 'invoice') return (
+    <svg {...common}><g {...stroke}><path d="M6 3h9l4 4v14H6z" /><path d="M14.5 3v4.5H19" /><path d="M9 12h6M9 15.5h4" /></g></svg>
+  );
+  if (kind === 'scan') return (
+    <svg {...common}><g {...stroke}><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" /><path d="M4 12h16" /></g></svg>
+  );
+  if (kind === 'shield') return (
+    <svg {...common}><g {...stroke}><path d="M12 3l7 2.6v5.2c0 4.6-3 8.4-7 9.7-4-1.3-7-5.1-7-9.7V5.6z" /><path d="M8.8 11.8l2.3 2.3 4.2-4.6" /></g></svg>
+  );
   return (
-    <motion.span ref={ref} className="tm-magnet" animate={pos}
-      transition={{ type: 'spring', stiffness: 220, damping: 16, mass: 0.4 }}
-      onPointerMove={(e) => {
-        if (still || e.pointerType !== 'mouse' || !ref.current) return;
-        const r = ref.current.getBoundingClientRect();
-        setPos({ x: (e.clientX - r.left - r.width / 2) * strength, y: (e.clientY - r.top - r.height / 2) * strength });
-      }}
-      onPointerLeave={() => setPos({ x: 0, y: 0 })}>
-      {children}
-    </motion.span>
+    <svg {...common}><g {...stroke}><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4L10 21l-2-1.4L6 21z" /><path d="M9 8h6M9 11.5h6" /><circle cx="16.8" cy="15.5" r="2.6" fill="currentColor" stroke="none" /><path d="M15.8 15.5l.7.7 1.2-1.4" stroke="#FFFDF6" strokeWidth="1.4" /></g></svg>
   );
 }
 
-export function Cursor() {
-  const x = useMotionValue(-100), y = useMotionValue(-100);
-  const sx = useSpring(x, { stiffness: 500, damping: 40, mass: 0.5 });
-  const sy = useSpring(y, { stiffness: 500, damping: 40, mass: 0.5 });
-  const [big, setBig] = useState(false);
-  const [on, setOn] = useState(false);
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    if (!matchMedia('(pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setOn(true);
-    const mv = (e: PointerEvent) => {
-      x.set(e.clientX); y.set(e.clientY);
-      const t = e.target as HTMLElement;
-      setBig(!!t.closest('a,button,[data-cursor]'));
-      setDark(!!t.closest('[data-dark]'));
-    };
-    addEventListener('pointermove', mv, { passive: true });
-    return () => removeEventListener('pointermove', mv);
-  }, [x, y]);
-  if (!on) return null;
-  return <motion.div className={`tm-cursor ${dark ? 'is-dark' : ''}`} style={{ x: sx, y: sy }}
-    animate={{ scale: big ? 1.9 : 1 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }} aria-hidden />;
-}
-
-const DRAW = { off: { strokeDashoffset: 1 }, on: { strokeDashoffset: 0 } };
 export function SvgCheck({ on }: { on: boolean }) {
   const still = useReducedMotion();
   const v = on || still;

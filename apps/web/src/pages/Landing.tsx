@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { Count, Magnetic, Rise, Tag } from '../components/bits';
+import { Count, Rise, Tag } from '../components/bits';
 import { ByteField } from '../components/ByteField';
 import { QrCode } from '../components/QrCode';
 import { Lattice } from '../components/Lattice';
@@ -27,8 +27,8 @@ function Hero() {
           <Rise as="h1" className="tm-hero__h" text="Pay only the signed invoice." />
           <p className="tm-lead">A merchant signs every invoice with a post-quantum ML-DSA-87 key. The checkout verifies the signature on chain before paying. A swapped payee reverts — the money never moves.</p>
           <div className="tm-hero__ctas">
-            <Magnetic><Link className="tm-btn tm-btn--primary" to="/app"><span>Open the app</span></Link></Magnetic>
-            <Magnetic><Link className="tm-btn tm-btn--ghost" to="/pay/demo"><span>Try the demo invoice</span></Link></Magnetic>
+            <Link className="tm-btn tm-btn--primary" to="/app"><span>Open the app</span></Link>
+            <Link className="tm-btn tm-btn--ghost" to="/pay/demo"><span>Try the demo invoice</span></Link>
           </div>
           <p className="tm-hero__status">
             <Tag kind={CONTRACT_DEPLOYED ? 'LIVE' : 'RECORDED'} title={CONTRACT_DEPLOYED ? 'Contract live on Diana' : 'Demo invoice, recorded fixture'} />

@@ -7,8 +7,9 @@ const PALETTES: Record<Variant, { dot: string; edge: string; hot: string }> = {
   dark: { dot: '255,255,255', edge: '18,128,92', hot: '110,231,183' },
 };
 
-/** Till-grid lattice: dots part around the pointer, click sends a shockwave.
- *  DPR capped at 1.5, throttled to ~30fps on touch, paused off-screen. */
+/** Till-grid lattice: dots drift with scroll; click sends a shockwave.
+ *  DPR capped at 1.5, throttled to ~30fps on touch, paused off-screen.
+ *  No pointer tracking: the lattice never reacts to the mouse. */
 export function Lattice({ variant = 'paper', spacing, intensity = 1, scrollFollow = true }: {
   variant?: Variant; spacing?: number; intensity?: number; scrollFollow?: boolean;
 }) {
@@ -24,7 +25,6 @@ export function Lattice({ variant = 'paper', spacing, intensity = 1, scrollFollo
     let W = 0, H = 0, raf = 0, visible = true, last = 0;
     const S = spacing ?? (touch ? 34 : 28);
     const RY = S * 0.866;
-    const mouse = { x: -9999, y: -9999, on: false };
     const rings: { x: number; y: number; t: number }[] = [];
     const resize = () => {
       const parent = cv.parentElement!;
@@ -39,15 +39,10 @@ export function Lattice({ variant = 'paper', spacing, intensity = 1, scrollFollo
       const r = cv.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top, inside: e.clientY >= r.top && e.clientY <= r.bottom };
     };
-    const move = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      const p = local(e); mouse.x = p.x; mouse.y = p.y; mouse.on = p.inside;
-    };
     const click = (e: PointerEvent) => {
       const p = local(e);
       if (p.inside && rings.length < 4) rings.push({ x: p.x, y: p.y, t: performance.now() });
     };
-    const R = 150;
     function draw(now: number) {
       ctx.clearRect(0, 0, W, H);
       const t = now / 1000;
@@ -61,10 +56,6 @@ export function Lattice({ variant = 'paper', spacing, intensity = 1, scrollFollo
           const w = still ? 0 : Math.sin(x * 0.012 + t * 0.6 + sy * 0.01) * Math.cos(y * 0.014 - t * 0.45);
           x += w * 2.2; y += w * 2.2;
           let h = 0;
-          if (mouse.on) {
-            const dx = x - mouse.x, dy = y - mouse.y, d = Math.hypot(dx, dy);
-            if (d < R) { const f = 1 - d / R; h = f; x += (dx / (d || 1)) * f * f * 16; y += (dy / (d || 1)) * f * f * 16; }
-          }
           for (const r of rings) {
             const rad = (now - r.t) * 0.55, d = Math.hypot(x - r.x, y - r.y), band = Math.abs(d - rad);
             if (band < 26) h = Math.max(h, (1 - band / 26) * Math.max(0, 1 - rad / 900));
@@ -110,14 +101,13 @@ export function Lattice({ variant = 'paper', spacing, intensity = 1, scrollFollo
     io.observe(cv);
     if (!still) {
       raf = requestAnimationFrame(loop);
-      addEventListener('pointermove', move, { passive: true });
       addEventListener('pointerdown', click);
     } else {
       addEventListener('scroll', () => draw(0), { passive: true });
     }
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
-      removeEventListener('pointermove', move); removeEventListener('pointerdown', click);
+      removeEventListener('pointerdown', click);
     };
   }, [variant, spacing, intensity, scrollFollow]);
   return <canvas ref={ref} className="tm-lattice" aria-hidden />;

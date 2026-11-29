@@ -109,7 +109,7 @@ export function ByteField({ scatter = 0, className }: { scatter?: number; classN
   }, [still]);
 
   return (
-    <div ref={wrapRef} className={className} data-cursor>
+    <div ref={wrapRef} className={className}>
       <canvas ref={ref} className="tm-bytefield" aria-label="Real ML-DSA-87 signature bytes, 4,627 bytes" role="img" />
       <div className="tm-bytefield__probe" aria-live="polite">
         {probe ? <>byte #{probe.i.toLocaleString()} · 0x{probe.hex.toUpperCase()}</> : <>4,627 bytes · hover to inspect a byte</>}

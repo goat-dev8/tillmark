@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Lenis from 'lenis';
-import { Cursor } from './components/bits';
 import { AppShell } from './components/AppShell';
 import { SignReviewHost } from './components/SignReviewHost';
 import { Landing } from './pages/Landing';
@@ -24,7 +23,6 @@ export default function App() {
   return (
     <BrowserRouter>
       <SignReviewHost>
-        <Cursor />
         <Suspense fallback={<main className="tm-page"><p>Loading…</p></main>}>
           <Routes>
             <Route path="/" element={<Landing />} />
