@@ -322,7 +322,9 @@ export function demoSignatureBytes(): Uint8Array {
 }
 
 /* ---------- minimal JSON-RPC (CORS-ok EVM endpoint, no REST needed) ---------- */
-async function rpc(method: string, params: unknown[]): Promise<unknown> {
+/** Exported for the in-browser payer wallet, which signs and broadcasts its
+ *  own plain EVM transactions through this same endpoint. */
+export async function rpc(method: string, params: unknown[]): Promise<unknown> {
   // A hung RPC must become a visible error, never an infinite "loading…".
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10_000);
@@ -352,6 +354,15 @@ export async function fetchChainId(): Promise<number> {
 export async function fetchBlockNumber(): Promise<number> {
   const r = (await rpc('eth_blockNumber', [])) as string;
   return parseInt(r, 16);
+}
+/** Live native balance (wei) of an address, or null when the RPC does not answer. */
+export async function fetchBalance(address: string): Promise<bigint | null> {
+  try {
+    const r = (await rpc('eth_getBalance', [address, 'latest'])) as string;
+    return BigInt(r);
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -518,6 +529,12 @@ export function extractRevertReason(e: unknown): string | null {
 export interface EthereumProvider {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
 }
+/**
+ * Legacy direct read of `window.ethereum`. Kept for compatibility only:
+ * QoreX NEVER sets `window.ethereum`, so new code must resolve the provider
+ * through `discoverWalletProvider()` in `./wallet` (EIP-6963 QoreX first,
+ * then `window.qorex.evm`, then `window.ethereum`).
+ */
 export function getEthereum(): EthereumProvider | null {
   const eth = (window as unknown as { ethereum?: EthereumProvider }).ethereum;
   return eth ?? null;
@@ -571,31 +588,30 @@ export async function broadcastPay(args: {
   valueWei: bigint;
   digest: string;
   broadcastEvenIfReverting?: boolean;
+  /** The wallet provider the user connected with (from `useWallet()`).
+   *  When omitted, the provider is resolved fresh: EIP-6963 QoreX first,
+   *  then `window.qorex.evm`, then `window.ethereum`. Never `window.ethereum`
+   *  directly — QoreX never sets it, so that read misses QoreX entirely. */
+  provider?: EthereumProvider;
+  /** True when `provider` is QoreX. With QoreX the site must not attempt a
+   *  network switch (QoreX answers 4100); the user switches in QoreX itself. */
+  isQoreX?: boolean;
 }): Promise<PayBroadcastResult> {
-  const eth = getEthereum();
-  if (!eth) throw new Error('No EVM wallet found in this browser. Install a wallet to send the on-chain payment.');
-  const chainHex = (await eth.request({ method: 'eth_chainId' })) as string;
-  if (parseInt(chainHex, 16) !== CHAIN_ID) {
-    try {
-      await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }] });
-    } catch (e) {
-      const err = e as { code?: number };
-      if (err.code === 4902) {
-        await eth.request({
-          method: 'wallet_addEthereumChain',
-          params: [{
-            chainId: `0x${CHAIN_ID.toString(16)}`,
-            chainName: 'QoreChain Diana Testnet',
-            nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 },
-            rpcUrls: [RPC_URL],
-            blockExplorerUrls: [EXPLORER],
-          }],
-        });
-      } else {
-        throw new Error('Switch your wallet to the QoreChain Diana testnet (chain id 9800) to pay.');
-      }
-    }
+  let eth: EthereumProvider;
+  let isQoreX = args.isQoreX ?? false;
+  // Dynamic import: wallet.ts imports chain.ts for its constants, so a
+  // static import back would be a cycle.
+  const walletLib = await import('./wallet');
+  if (args.provider) {
+    eth = args.provider;
+  } else {
+    const wallet = await walletLib.discoverWalletProvider();
+    if (!wallet) throw new Error('No EVM wallet found in this browser. Install a wallet to send the on-chain payment.');
+    eth = wallet.provider;
+    isQoreX = wallet.isQoreX;
   }
+  const chain = await walletLib.ensureDianaChain(eth, isQoreX);
+  if (!chain.ok) throw new Error(chain.message);
   const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
   const from = accounts[0];
   if (!from) throw new Error('No wallet account available.');
@@ -619,16 +635,27 @@ export async function broadcastPay(args: {
     // keep the fallback limit so the revert lands on chain.
   }
 
-  const hash = (await eth.request({
-    method: 'eth_sendTransaction',
-    params: [{
-      from,
-      to: CONTRACT_ADDRESS,
-      data,
-      value: `0x${args.valueWei.toString(16)}`,
-      gas: `0x${gasLimit.toString(16)}`,
-    }],
-  })) as string;
+  let hash: string;
+  try {
+    hash = (await eth.request({
+      method: 'eth_sendTransaction',
+      params: [{
+        from,
+        to: CONTRACT_ADDRESS,
+        data,
+        value: `0x${args.valueWei.toString(16)}`,
+        gas: `0x${gasLimit.toString(16)}`,
+      }],
+    })) as string;
+  } catch (e) {
+    // QoreX answers 4100 when the account is a coin-118 account that cannot
+    // send on the EVM lane (only coin-60 / MetaMask-imported accounts can);
+    // 4001 is the user refusing in the wallet.
+    const err = e as { code?: number };
+    if (err.code === 4100) throw new Error(walletLib.QOREX_COIN60_ERROR);
+    if (err.code === 4001) throw new Error(walletLib.PAY_CLOSED_MESSAGE);
+    throw e;
+  }
 
   // Wait for the receipt on the public RPC (CORS-ok).
   const deadline = Date.now() + 180_000;

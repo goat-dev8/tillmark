@@ -174,6 +174,7 @@ function CheckoutFlow() {
       <div className="tm-wrap">
         <Rise as="h2" className="tm-h2 tm-h2--light" text="From scan to receipt in four moves." />
         <p className="tm-lead tm-lead--light">No wallet needed to follow it. Each move leaves something you can read back.</p>
+        <p className="tm-lead tm-lead--light">With a wallet it takes one minute: connect QoreX → sign one free proof → pay or verify. <Link to="/judges">The sixty-second path →</Link></p>
         <ol className="tm-flow__tickets">
           {FLOW.map((s, i) => (
             <motion.li key={s.title} className="tm-flow__ticket"

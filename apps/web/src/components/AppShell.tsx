@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CONTRACT_DEPLOYED } from '../lib/chain';
+import { WalletConnect } from './WalletConnect';
 
 function useBreakpoint(): 'mobile' | 'tablet' | 'desktop' {
   const [bp, setBp] = useState<'mobile' | 'tablet' | 'desktop'>(() =>
@@ -32,6 +33,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         <header className="tm-app__top">
           <Link to="/" className="tm-nav__brand">▦ TILLMARK</Link>
           <span className="tm-nav__net"><i className="tm-dot" />Diana · 9800</span>
+          <WalletConnect variant="compact" />
         </header>
       ) : (
         <aside className={`tm-app__side ${collapsed ? 'is-collapsed' : ''}`} aria-label="App navigation">
@@ -50,6 +52,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <p>Diana testnet · chain 9800</p>
             <p>{CONTRACT_DEPLOYED ? 'Checkout contract live' : 'Checkout contract: not deployed yet'}</p>
             <p>Testnet QOR is not money.</p>
+            <WalletConnect variant="compact" />
           </div>
         </aside>
       )}

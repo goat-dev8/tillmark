@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { QrCode } from '../components/QrCode';
 import { useReview } from '../components/SignReviewHost';
+import { useBrowserWallet } from '../components/BrowserWallet';
+import { WalletConnect, useWallet } from '../components/WalletConnect';
 import { Tag } from '../components/bits';
 import {
   CONTRACT_DEPLOYED,
@@ -19,6 +21,7 @@ import {
   encodeCanonicalInvoiceBody,
   encodePayLink,
   explorerTx,
+  fetchBalance,
   fetchBlockNumber,
   fetchInvoiceEnvelope,
   fetchKeyStatus,
@@ -33,8 +36,6 @@ import {
   type KeyStatus,
   type QrPayload,
 } from '../lib/chain';
-
-type Wallet = { address: string } | null;
 
 type PaySource =
   | { kind: 'demo'; body: CanonicalInvoiceBody; digest: string; signature: string; qr: QrPayload }
@@ -70,8 +71,9 @@ function parsePayId(id: string | undefined): PaySource {
 export function PayPage() {
   const { id } = useParams<{ id: string }>();
   const { requestReview } = useReview();
+  const wallet = useWallet();
+  const browserWallet = useBrowserWallet();
   const [tampered, setTampered] = useState(false);
-  const [wallet, setWallet] = useState<Wallet>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [sigState, setSigState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [signature, setSignature] = useState<string | null>(null);
@@ -145,16 +147,6 @@ export function PayPage() {
     : null;
   const expired = body !== null && blockNow !== null && blockNow >= body.expiryBlock;
 
-  async function connect() {
-    setWalletError(null);
-    const eth = (window as unknown as { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
-    if (!eth) { setWalletError('No EVM wallet found in this browser. Install a wallet to send the on-chain payment.'); return; }
-    try {
-      const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
-      setWallet({ address: accounts[0] });
-    } catch (e) { setWalletError(e instanceof Error ? e.message : 'Wallet connection was refused.'); }
-  }
-
   async function pay() {
     if (!shownBody || !digest) return;
     if (source.kind === 'legacy') return; // unreachable: no pay button for legacy
@@ -180,6 +172,31 @@ export function PayPage() {
       return;
     }
 
+    // Resolve the payer before the review, so the review names it.
+    // Priority: the connected wallet (QoreX via EIP-6963, or a general
+    // wallet), then the unlocked in-browser payer wallet, then — only after
+    // the user confirms the review — a fresh connect attempt.
+    let provider = wallet.provider;
+    let isQoreX = wallet.isQoreX;
+    let payerLabel = wallet.address ? `${wallet.walletName} ${shortAddr(wallet.address)}` : 'No wallet yet — you will be asked to connect';
+    if (!provider && browserWallet.provider && browserWallet.addresses) {
+      // Payer-only browser wallet: a plain EVM transaction, so two checks
+      // from the plan's payer caveat. A PQ-registered account cannot pay
+      // plain — it needs an EVM window, which this wallet cannot open.
+      if (browserWallet.payerCase === 'window-needed') {
+        setResult({ kind: 'refused', text: 'Not sent: this browser wallet account holds a registered PQ key, so it cannot pay with a plain transaction. Import its seed into QoreX and pay from there.' });
+        return;
+      }
+      const balance = await fetchBalance(browserWallet.addresses.evmAddress);
+      if (balance !== null && balance < BigInt(shownBody.amount)) {
+        setResult({ kind: 'refused', text: `Not sent: your browser wallet holds ${fromWei(balance)} QOR — this invoice needs ${fromWei(BigInt(shownBody.amount))} QOR plus gas. Fund it first (testnet dashboard faucet), then pay.` });
+        return;
+      }
+      provider = browserWallet.provider;
+      isQoreX = false;
+      payerLabel = `Browser wallet ${shortAddr(browserWallet.addresses.evmAddress)} (plain EVM)`;
+    }
+
     const ok = await requestReview({
       title: 'Check before you pay',
       rows: [
@@ -189,6 +206,7 @@ export function PayPage() {
         ['Merchant key', keyGood ? 'registered · ML-DSA-87 · PoP-proven on chain' : `check failed — ${keyProblem}`],
         ['Signature', 'fetched for this invoice (4,627 bytes)'],
         ['Digest', shortHash(tampered ? shownDigest! : digest)],
+        ['Payer', payerLabel],
         ...(tampered ? [['Warning', 'PAYEE SWAPPED — this broadcast WILL revert on chain and still cost gas. That is the point: the refusal happens on chain, with a real failing tx hash.']] as [string, string][] : []),
       ],
       raw: buildCanonicalMessage(shownBody),
@@ -202,6 +220,10 @@ export function PayPage() {
     }
     setBusy(true);
     try {
+      if (!provider) {
+        const connected = await wallet.connect();
+        if (connected) { provider = connected.provider; isQoreX = connected.isQoreX; }
+      }
       const invoiceJson = encodeCanonicalInvoiceBody(shownBody);
       const out = await broadcastPay({
         invoiceJson,
@@ -209,6 +231,8 @@ export function PayPage() {
         valueWei: BigInt(shownBody.amount),
         digest: tampered ? shownDigest! : digest,
         broadcastEvenIfReverting: tampered,
+        provider: provider ?? undefined,
+        isQoreX,
       });
       localStorage.setItem('tm-tried-demo', '1');
       if (out.status === 1) {
@@ -296,11 +320,7 @@ export function PayPage() {
             <p className="tm-pay__qr-cap">Scan to open this invoice — the QR carries the invoice body only, never the signature.</p>
           </div>
           <div className="tm-pay__actions">
-            {!wallet ? (
-              <button className="tm-btn tm-btn--ghost" onClick={() => void connect()}><span>Connect wallet</span></button>
-            ) : (
-              <p>Connected: <span className="tm-mono">{shortAddr(wallet.address)}</span></p>
-            )}
+            <WalletConnect variant="full" browserWallet="payer" />
             <button className="tm-btn tm-btn--primary" data-testid="pay-button" disabled={busy} onClick={() => void pay()}><span>{busy ? 'Waiting for the chain…' : `Pay ${fromWei(BigInt(shownBody!.amount))} QOR`}</span></button>
             <button
               className="tm-btn tm-btn--danger"

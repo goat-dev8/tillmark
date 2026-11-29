@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { StartHere, type StartState } from '../components/StartHere';
+import { FastPath } from '../components/FastPath';
+import { WalletConnect } from '../components/WalletConnect';
 import { QrCode } from '../components/QrCode';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
@@ -112,6 +114,8 @@ export function Dashboard() {
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
       <p className="tm-lead">Create the invoice body here. Signing happens in your own signer (CLI or companion) — this page never asks for a secret. There is no key input field anywhere in this app, by design.</p>
+      <WalletConnect variant="full" />
+      <FastPath />
       <div className="tm-dash-status" data-testid="dash-status" role="status">
         <div><span>Checkout contract</span><strong>{CONTRACT_DEPLOYED ? 'Live' : 'Not deployed'}</strong><p><a className="tm-mono" href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS.slice(0, 10)}…{CONTRACT_ADDRESS.slice(-4)}</a></p></div>
         <div><span>Diana block</span><strong>{blockNow?.toLocaleString() ?? '—'}</strong><p>{blockNow ? 'Live from Diana RPC' : 'RPC unreachable — using recorded block'}</p></div>

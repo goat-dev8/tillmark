@@ -60,7 +60,9 @@ test('deep links /pay/demo and /check resolve; DEMO swap needs a real wallet bro
   // No wallet in the test browser: the real broadcast cannot start, and the
   // page says so instead of simulating a refusal. With a wallet, the swapped
   // payee really broadcasts and really reverts on chain (see docs/DEPLOY.md).
-  await expect(page.getByText(/No EVM wallet found in this browser/)).toBeVisible();
+  // Scoped to the pay page: the same message also shows in the sidebar
+  // wallet slot, so an unscoped getByText would match two elements.
+  await expect(page.getByTestId('pay-page').getByText(/No EVM wallet found in this browser/)).toBeVisible();
   await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('check-page')).toBeVisible();
 });
@@ -267,7 +269,9 @@ test('dashboard: demo pay link is truncated, block note is spaced text', async (
   const panel = page.getByTestId('demo-invoice-panel');
   const linkText = await panel.locator('.tm-break').first().textContent();
   expect(linkText!.length).toBeLessThanOrEqual(52);
-  const note = await page.locator('.tm-form__note').first().textContent();
+  // Scoped to the invoice form: the page now also shows wallet helper notes
+  // with the same class above the form.
+  const note = await page.locator('form[aria-label="Create invoice"] .tm-form__note').first().textContent();
   expect(note).toMatch(/live from Diana RPC|unreachable — using recorded block/);
   await expect(panel).toContainText('Demo expiry is block 12,947,067');
 });

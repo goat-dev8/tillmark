@@ -257,10 +257,52 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-footer__grid { grid-template-columns: 1fr; }
   .tm-form--inline { grid-template-columns: 1fr; }
 }
+/* wallet connect — the button + connected address + chain + live PQ key
+ * status. In the AppShell slots (sidebar status, mobile top bar) the
+ * compact form hides the helper note: there is no room for it there. */
+.tm-wallet { display: grid; gap: 10px; }
+.tm-wallet__row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tm-wallet__addr { overflow-wrap: anywhere; }
+.tm-wallet__chain { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.tm-wallet__chain--ok { color: var(--tm-till); }
+.tm-wallet__chain--bad { color: var(--tm-stamp); }
+.tm-wallet__key { font-size: 14px; }
+.tm-wallet__key p { margin: 6px 0; }
+.tm-wallet__steps { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+.tm-wallet__steps li { margin: 4px 0; }
+.tm-app__status .tm-wallet .tm-form__note { display: none; }
+.tm-app__status .tm-btn { border-color: rgba(255, 253, 246, 0.6); color: var(--tm-surface); }
+.tm-app__status .tm-btn::before { background: var(--tm-till); }
+.tm-app__status .tm-wallet__chain--ok { color: #7CF2B8; }
+.tm-app__status .tm-wallet__chain--bad { color: #FFB4A8; }
+.tm-app__status .tm-wallet .tm-linklike { color: #CFC8BC; }
+.tm-app__top .tm-wallet .tm-form__note { display: none; }
+.tm-app__top .tm-wallet .tm-btn { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+
+/* judge fast path — one minute, with a wallet */
+.tm-fastpath { background: var(--tm-surface); border: 1.5px solid var(--tm-ink); border-radius: 16px; padding: 20px; margin: 24px 0; }
+.tm-fastpath h2 { margin: 0 0 12px; font-size: 1.25rem; }
+.tm-fastpath__steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.tm-fastpath__steps li { padding: 4px 0; }
+.tm-flow a { color: #7CF2B8; }
+
+/* in-browser payer wallet (Pay page only) */
+.tm-bwallet { border-top: 1.5px dashed rgba(27, 24, 21, 0.35); margin-top: 16px; padding-top: 16px; display: grid; gap: 10px; }
+.tm-bwallet__title { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tm-bwallet__tag { margin: 0; font-size: 13px; font-weight: 700; color: var(--tm-till); }
+.tm-bwallet__seed { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tm-bwallet__seed li { font-family: "IBM Plex Mono", monospace; font-size: 14px; background: var(--tm-surface); border: 1px solid rgba(27, 24, 21, 0.3); border-radius: 8px; padding: 8px 10px; }
+.tm-bwallet__seed li span { color: var(--tm-muted); font-size: 12px; margin-right: 4px; }
+.tm-bwallet textarea { font: 16px "IBM Plex Mono", monospace; padding: 12px 14px; border: 1.5px solid var(--tm-ink); border-radius: 10px; background: var(--tm-surface); width: 100%; }
+.tm-bwallet .tm-kv dd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 767px) {
+  .tm-bwallet__seed { grid-template-columns: repeat(3, 1fr); }
+}
+
 @media (max-width: 767px) {
   .tm-app__side { display: none; }
   .tm-app__main { margin-left: 0; padding-bottom: 72px; }
-  .tm-app__top { display: flex; justify-content: space-between; align-items: center; padding: 12px var(--tm-gut); position: sticky; top: 0; background: var(--tm-paper); z-index: 40; border-bottom: 1px solid rgba(27, 24, 21, 0.2); }
+  .tm-app__top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px var(--tm-gut); position: sticky; top: 0; background: var(--tm-paper); z-index: 40; border-bottom: 1px solid rgba(27, 24, 21, 0.2); }
   .tm-app__tabs { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--tm-stage); z-index: 40; padding-bottom: env(safe-area-inset-bottom); }
   .tm-app__tabs a { flex: 1; text-align: center; color: var(--tm-surface); text-decoration: none; padding: 14px 4px; min-height: 48px; font-size: 14px; }
   .tm-app__tabs a[aria-current="page"] { background: var(--tm-till); }

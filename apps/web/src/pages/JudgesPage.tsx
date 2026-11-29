@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { FastPath } from '../components/FastPath';
 import { CONTRACT_ADDRESS, CONTRACT_DEPLOYED, DEMO_CANONICAL, DEMO_INVOICE, EXPLORER, ML_DSA_87_SIG_BYTES, explorerAddress, fromWei } from '../lib/chain';
 
 export function JudgesPage() {
@@ -13,6 +14,7 @@ export function JudgesPage() {
         <li><strong>0:45 — Check the signature bytes.</strong> <span className="tm-mono">apps/web/src/lib/signatureFixture.json</span> — a real ML-DSA-87 signature, {ML_DSA_87_SIG_BYTES.toLocaleString()} bytes, generated and verified in Node before commit.</li>
         <li><strong>1:00 — Read the chain facts.</strong> Chain id 9800, RPC <span className="tm-mono">https://evm-testnet.qore.host</span>, explorer <a href={EXPLORER} target="_blank" rel="noreferrer">{EXPLORER}</a>. Contract: {CONTRACT_DEPLOYED ? <>deployed — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a></> : 'not deployed yet — the demo runs on the fixture key, stated on every page'}.</li>
       </ol>
+      <FastPath showNoWalletNote={false} />
       <p className="tm-notice">Honest limits, stated plainly: the checkout contract is deployed on Diana — <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">{CONTRACT_ADDRESS}</a> — and genuine pays plus swapped-payee, replay and expired reverts are recorded in <span className="tm-mono">docs/DEPLOY.md</span>. The demo invoice is signed by the live test merchant (key rotated 29 Nov 2026); its signature is public by design and bound to this one invoice only, so its refusal in the browser is a pre-flight check of the same message math the contract runs; a real payment needs a payer with a registered PQ key and an open EVM window. Testnet QOR is not money. Counts on the landing page are team test runs.</p>
       <p><Link className="tm-btn tm-btn--primary" to="/pay/demo"><span>Open the demo invoice</span></Link></p>
       <p>Demo merchant: <span className="tm-mono">{DEMO_INVOICE.merchant}</span> · amount {fromWei(BigInt(DEMO_CANONICAL.amount))} QOR (testnet) · order <span className="tm-mono">{DEMO_CANONICAL.orderId}</span> · order hash <span className="tm-mono">{DEMO_CANONICAL.orderIdHash.slice(0, 18)}…</span></p>
