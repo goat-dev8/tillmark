@@ -5,11 +5,17 @@ import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { Tag } from '../components/bits';
 
 /** Live receipts from the v2 contract's own test run (29 Nov 2026,
- *  docs/DEPLOY.md) — team test runs, not outside users. */
+ *  docs/DEPLOY.md) — team test runs, not outside users.
+ *  Recorded snapshot, not a live query: the two newest tampers
+ *  (blocks 10,965,631 and 10,966,891) were re-checked on chain
+ *  (status 0, gas 589,108, 0 logs, revert 0xc3361151 =
+ *  BadMerchantSignature) when added in test-loop-3. */
 const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
   { label: 'Genuine pay of the demo invoice (demo-002) — 0.01 QOR, Paid event emitted, paid() = true (Paid-event digest 0xa6e9d4…, the demo digest)', tx: '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', block: 10964508, outcome: 'Paid · status 1' },
   { label: 'Swapped payee on the demo invoice (demo-002) — reverted BadMerchantSignature, no funds moved', tx: '0x290fd036d5000854e7681eb076f69f66138f44a49b38e192fa7fe3d13412c7f5', block: 10964471, outcome: 'Reverted · status 0' },
   { label: 'Swapped payee on the already-paid demo invoice (demo-002) — still reverts BadMerchantSignature, not “already paid”', tx: '0xa5770b4515b5d1b2669477743cf43438d6b6525a7d0c97532707167700161b16', block: 10964547, outcome: 'Reverted · status 0' },
+  { label: 'Tampered invoice body on the demo invoice (demo-002) — reverted BadMerchantSignature, no funds moved · gas 589,108', tx: '0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3', block: 10965631, outcome: 'Reverted · status 0' },
+  { label: 'Tampered invoice body on the demo invoice (demo-002), re-run — reverted BadMerchantSignature, no funds moved · gas 589,108', tx: '0x8ca240626563a13fa6b09bb3a9240a88a1d4489b8d73fc1d5e6023a39c79df9a', block: 10966891, outcome: 'Reverted · status 0' },
   { label: 'Genuine pay of a different invoice — 0.01 QOR, Paid event emitted, paid() = true (Paid-event digest 0x942e…, not the demo digest)', tx: '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', block: 10954820, outcome: 'Paid · status 1' },
   { label: 'Swapped payee — reverted BadMerchantSignature, no funds moved', tx: '0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b', block: 10954822, outcome: 'Reverted · status 0' },
   { label: 'Replay of the paid invoice — reverted, invoice already paid', tx: '0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492', block: 10954826, outcome: 'Reverted · status 0' },

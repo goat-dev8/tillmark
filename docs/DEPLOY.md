@@ -253,6 +253,13 @@ account `qor1h8zf7qhme7k58y9z2h6kgaqsut3c6r2ge3svdz`), merchant/payee
     `BadMerchantSignature`, not "already paid". This proves `pay()` checks
     `paid[]` for the submitted body, and the tampered body has a different
     digest — so no demo-003 rotation was needed. `paid()` stays true.
+  - Two more tampered-body tampers on demo-002, both re-checked on chain
+    in test-loop-3 (status 0, gasUsed 589108, 0 logs, replay reverts with
+    `0xc3361151` = `BadMerchantSignature` selector; both listed on `/check`):
+    `0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3`
+    block 10965631 and
+    `0x8ca240626563a13fa6b09bb3a9240a88a1d4489b8d73fc1d5e6023a39c79df9a`
+    block 10966891. No funds moved in either.
 - T-3: fresh load of `/pay/demo` before the pay showed "Paid on chain: no —
   paid() is false" + Status Unpaid; after the pay, reload shows "Paid on
   chain: yes — paid() is true for this invoice digest, so it cannot be paid
