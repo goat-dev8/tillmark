@@ -26,6 +26,14 @@ export const PQC_VERIFY = '0x0000000000000000000000000000000000000a01';
 export const PQC_KEY_STATUS = '0x0000000000000000000000000000000000000a02';
 export const ML_DSA_87_SIG_BYTES = 4627;
 export const ML_DSA_87_PUBKEY_BYTES = 2592;
+/** Prefix QoreX signArbitrary applies to every signed message. The merchant
+ *  signs the canonical message (or the registration data) as `data`; the
+ *  contract verifies PREFIX + data with pqcVerify. */
+export const SIGN_ARBITRARY_PREFIX = 'qorechain-msg-v1|qorechain-diana|';
+/** Merchant registration data tag: "tillmark:merchant|<name>|<payout>". */
+export const MERCHANT_REGISTRATION_VERSION = 'tillmark:merchant';
+/** Longest merchant name the registry accepts, in bytes. */
+export const MAX_MERCHANT_NAME_BYTES = 64;
 /** pay() costs ~590k gas on Diana; 500k runs out of gas before the revert
  *  reason (observed live). Estimate first, then estimate + 10%; this is
  *  only the fallback when estimation itself fails. */
@@ -192,6 +200,38 @@ export function canonicalInvoiceDigest(body: CanonicalInvoiceBody): string {
   return keccak256Hex(buildCanonicalMessage(body));
 }
 
+/** The exact bytes the merchant's key signs: the signArbitrary prefix +
+ *  the canonical message. QoreX applies the prefix itself; the contract
+ *  verifies pqcVerify(pubkey, sig, these bytes). */
+export function prefixedInvoiceMessage(body: CanonicalInvoiceBody): string {
+  return SIGN_ARBITRARY_PREFIX + buildCanonicalMessage(body);
+}
+
+/** Validate a merchant name the way the contract does: 1-64 UTF-8 bytes,
+ *  no "|" and no control characters. Returns an error message or null. */
+export function merchantNameError(name: string): string | null {
+  const bytes = new TextEncoder().encode(name).length;
+  if (bytes < 1 || bytes > MAX_MERCHANT_NAME_BYTES) return 'Shop name must be 1–64 bytes.';
+  if (name.includes('|') || [...name].some((c) => c < ' ' || c === '\x7f')) {
+    return 'Shop name must not contain | or control characters.';
+  }
+  return null;
+}
+
+/** Merchant registration data: the exact string the merchant passes to
+ *  signArbitrary (before the wallet's prefix). */
+export function buildMerchantRegistrationData(name: string, payout: string): string {
+  const err = merchantNameError(name);
+  if (err) throw new Error(err);
+  if (!ADDRESS_RE.test(payout)) throw new Error('Payout must be a lowercase 0x address.');
+  return [MERCHANT_REGISTRATION_VERSION, name, payout.toLowerCase()].join('|');
+}
+
+/** Merchant registration data as the signed (prefixed) string. */
+export function merchantRegistrationSignedMessage(name: string, payout: string): string {
+  return SIGN_ARBITRARY_PREFIX + buildMerchantRegistrationData(name, payout);
+}
+
 /** Fixed key order for the canonical JSON the contract parses. */
 const CANONICAL_BODY_KEYS = [
   'version', 'chainId', 'contract', 'merchant', 'payee', 'amount',
@@ -297,6 +337,13 @@ export function decodePayLink(id: string): QrPayload {
 /* invoice only). The demo merchant is registered + PoP-proven on     */
 /* chain, so a demo pay really pays and a swapped-payee demo pay      */
 /* really reverts with "invoice signature does not match".            */
+/*                                                                    */
+/* REDEPLOY NOTE: the fixture signature was made over the RAW         */
+/* canonical message (the v1 contract's format). It verifies against  */
+/* the currently deployed contract, and will NOT verify against the   */
+/* new source (prefixed signed bytes) until the fixture is            */
+/* re-generated with the merchant key — a redeploy step, see          */
+/* docs/REDEPLOY_AND_RELAYER.md. Do not "fix" it by hand.            */
 /* ------------------------------------------------------------------ */
 export const DEMO_CANONICAL: CanonicalInvoiceBody = {
   version: 'tillmark-invoice-v1',
@@ -377,6 +424,12 @@ export const PAID_EVENT_TOPIC0 = '0x37db9851b6c9a32f8ddcf4734e6526de7c85268ef735
 export const PAY_SELECTOR = '0x52fb49ce';
 export const PAID_SELECTOR = '0xadd89bb2';
 export const REVERT_SELECTOR = '0x08c379a0';
+/** Computed from the function/error signatures (js-sha3 keccak256): the
+ *  contract's verify(bytes,bytes) and merchants(address) views, and the
+ *  BadMerchantSignature custom error pay()/registerMerchant revert with. */
+export const VERIFY_SELECTOR = `0x${keccak256('verify(bytes,bytes)').slice(0, 8)}`;
+export const MERCHANTS_SELECTOR = `0x${keccak256('merchants(address)').slice(0, 8)}`;
+export const BAD_MERCHANT_SIGNATURE_SELECTOR = keccak256('BadMerchantSignature()').slice(0, 8);
 
 export interface KeyStatus {
   raw: string | null;
@@ -423,6 +476,142 @@ export async function fetchKeyStatus(merchant: string): Promise<KeyStatus> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Checkout.verify(bytes,bytes) — the live "signature verified on     */
+/* chain" check (eth_call, no gas). Ships with the redeploy: the       */
+/* currently deployed contract has no verify(), so an eth_call to it   */
+/* reverts and fetchInvoiceVerification reports 'unavailable' instead  */
+/* of claiming anything. verify() is signature-only — it does NOT      */
+/* check expiry, paid, value, chain or contract; pay() still does.    */
+/* ------------------------------------------------------------------ */
+
+export interface InvoiceVerification {
+  state: 'verified' | 'invalid' | 'unavailable';
+  merchant: string | null;
+  registered: boolean | null;
+  possessionProven: boolean | null;
+  valid: boolean | null;
+  invoiceHash: string | null;
+  /** Human note when state is 'unavailable' (RPC down, or the deployed
+   *  contract predates verify()). */
+  note?: string;
+}
+
+/** verify(bytes invoice, bytes signature) calldata, 0x hex. */
+export function buildVerifyCalldata(invoiceJson: string, signatureHex: string): string {
+  const invoice = new TextEncoder().encode(invoiceJson);
+  const sig = hexToBytes(signatureHex);
+  const headSize = 64;
+  const invoiceSize = 32 + Math.ceil(invoice.length / 32) * 32;
+  const sigOffset = headSize + invoiceSize;
+  return `0x${VERIFY_SELECTOR.slice(2)}${abiWord(64n)}${abiWord(BigInt(sigOffset))}${abiBytes(invoice)}${abiBytes(sig)}`;
+}
+
+/** Decode a verify() eth_call return: (address, bool, bool, bool, bytes32). */
+export function decodeVerifyResult(raw: string): Omit<InvoiceVerification, 'state'> {
+  const bytes = hexToBytes(raw);
+  if (bytes.length < 160) throw new Error(`verify() return too short: ${bytes.length} bytes (need >= 160)`);
+  const word = (i: number): bigint => {
+    let v = 0n;
+    for (let j = 0; j < 32; j++) v = (v << 8n) | BigInt(bytes[i * 32 + j]);
+    return v;
+  };
+  const merchant = `0x${word(0).toString(16).padStart(64, '0').slice(-40)}`;
+  const invoiceHash = `0x${word(4).toString(16).padStart(64, '0')}`;
+  return {
+    merchant,
+    registered: word(1) !== 0n,
+    possessionProven: word(2) !== 0n,
+    valid: word(3) !== 0n,
+    invoiceHash,
+  };
+}
+
+/** Live verify() eth_call. Never throws: failures are 'unavailable'. */
+export async function fetchInvoiceVerification(
+  invoiceJson: string,
+  signatureHex: string,
+): Promise<InvoiceVerification> {
+  try {
+    const data = buildVerifyCalldata(invoiceJson, signatureHex);
+    const raw = (await rpc('eth_call', [{ to: CONTRACT_ADDRESS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') {
+      return { state: 'unavailable', merchant: null, registered: null, possessionProven: null, valid: null, invoiceHash: null, note: 'verify() returned no data' };
+    }
+    const decoded = decodeVerifyResult(raw);
+    return { state: decoded.valid ? 'verified' : 'invalid', ...decoded };
+  } catch (e) {
+    return {
+      state: 'unavailable',
+      merchant: null,
+      registered: null,
+      possessionProven: null,
+      valid: null,
+      invoiceHash: null,
+      note: 'on-chain verification is unavailable on the deployed contract — verify() ships with the redeploy (see docs/REDEPLOY_AND_RELAYER.md)',
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Merchant registry read: merchants(address) -> (name, payout,        */
+/* registeredAt). Naming only — pay() does not require registry        */
+/* membership, so an unregistered merchant is 'not-registered', never  */
+/* a payment blocker.                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface MerchantRecord {
+  state: 'found' | 'not-registered' | 'unavailable';
+  name: string | null;
+  payout: string | null;
+  registeredAt: number | null;
+  note?: string;
+}
+
+/** Decode a merchants(address) eth_call return. */
+export function decodeMerchantRecord(raw: string): Omit<MerchantRecord, 'state'> {
+  const bytes = hexToBytes(raw);
+  if (bytes.length < 96) throw new Error(`merchants() return too short: ${bytes.length} bytes (need >= 96)`);
+  const word = (i: number): bigint => {
+    let v = 0n;
+    for (let j = 0; j < 32; j++) v = (v << 8n) | BigInt(bytes[i * 32 + j]);
+    return v;
+  };
+  const offset = Number(word(0));
+  const payout = `0x${word(1).toString(16).padStart(64, '0').slice(-40)}`;
+  const registeredAt = Number(word(2));
+  if (offset + 32 > bytes.length) throw new Error('merchants() return has a bad string offset');
+  const len = Number(word(offset / 32));
+  if (offset + 32 + len > bytes.length) throw new Error('merchants() return has a bad string length');
+  const name = new TextDecoder().decode(bytes.slice(offset + 32, offset + 32 + len));
+  return { name, payout, registeredAt };
+}
+
+/** Live merchants() eth_call. Never throws: failures are 'unavailable'. */
+export async function fetchMerchantRecord(merchant: string): Promise<MerchantRecord> {
+  try {
+    const data = `${MERCHANTS_SELECTOR}${'00'.repeat(12)}${merchant.slice(2).toLowerCase()}`;
+    const raw = (await rpc('eth_call', [{ to: CONTRACT_ADDRESS, data }, 'latest'])) as string;
+    if (!raw || raw === '0x') {
+      return { state: 'unavailable', name: null, payout: null, registeredAt: null, note: 'merchants() returned no data' };
+    }
+    const decoded = decodeMerchantRecord(raw);
+    const isZeroPayout = decoded.payout === '0x0000000000000000000000000000000000000000';
+    if (!decoded.name && isZeroPayout) {
+      return { state: 'not-registered', name: null, payout: null, registeredAt: null };
+    }
+    return { state: 'found', ...decoded };
+  } catch {
+    return {
+      state: 'unavailable',
+      name: null,
+      payout: null,
+      registeredAt: null,
+      note: 'merchant registry read failed — the deployed contract predates the registry (it ships with the redeploy)',
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Invoice envelopes (server GET /i/<id>): { id, body, signature,    */
 /* message, digest, createdAt }. The signature field is `signature` — */
 /* the old client read `signatureHex` and so never found one.         */
@@ -432,6 +621,8 @@ export interface InvoiceEnvelope {
   body: CanonicalInvoiceBody;
   signature: string;
   message: string;
+  /** The exact bytes signed: signArbitrary prefix + canonical message. */
+  signedMessage?: string;
   digest: string;
   createdAt: string;
 }
@@ -448,7 +639,7 @@ export async function fetchInvoiceEnvelope(url: string): Promise<InvoiceEnvelope
     // The served body must digest to the served digest — otherwise the
     // server (or the link) is serving a different invoice than signed.
     if (canonicalInvoiceDigest(body).toLowerCase() !== json.digest.toLowerCase()) return null;
-    return { id: json.id ?? '', body, signature, message: json.message ?? buildCanonicalMessage(body), digest: json.digest, createdAt: json.createdAt ?? '' };
+    return { id: json.id ?? '', body, signature, message: json.message ?? buildCanonicalMessage(body), signedMessage: json.signedMessage ?? undefined, digest: json.digest, createdAt: json.createdAt ?? '' };
   } catch {
     return null;
   }
@@ -499,6 +690,13 @@ export function buildPayCalldata(invoiceJson: string, signatureHex: string): str
 /** Decode an Error(string) revert blob (0x08c379a0…) to its reason. */
 export function decodeRevertReason(data: string): string | null {
   try {
+    // Custom error: BadMerchantSignature() — 4-byte selector, no args.
+    // pay()/registerMerchant revert with this when the ML-DSA-87 signature
+    // does not verify over the prefixed signed bytes (swapped payee,
+    // amount, order id, or a raw-message signature).
+    if (data.toLowerCase().startsWith(`0x${BAD_MERCHANT_SIGNATURE_SELECTOR}`)) {
+      return 'BadMerchantSignature: invoice signature does not match';
+    }
     if (!data.startsWith(REVERT_SELECTOR)) return null;
     const bytes = hexToBytes(data);
     if (bytes.length < 4 + 32 + 32) return null;
@@ -520,6 +718,7 @@ export function extractRevertReason(e: unknown): string | null {
     if (r) return r;
   }
   const msg = err.message ?? '';
+  if (/BadMerchantSignature/.test(msg)) return 'BadMerchantSignature: invoice signature does not match';
   const m = msg.match(/reverted with reason string '([^']+)'/) ?? msg.match(/execution reverted: (.+?)(?:["'\n]|$)/);
   if (m) return m[1];
   if (typeof err.reason === 'string' && err.reason) return err.reason;

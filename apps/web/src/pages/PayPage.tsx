@@ -24,7 +24,9 @@ import {
   fetchBalance,
   fetchBlockNumber,
   fetchInvoiceEnvelope,
+  fetchInvoiceVerification,
   fetchKeyStatus,
+  fetchMerchantRecord,
   fetchPaidOnChain,
   fetchSignature,
   fromWei,
@@ -33,7 +35,9 @@ import {
   toLegacyBody,
   verifyQrPayload,
   type CanonicalInvoiceBody,
+  type InvoiceVerification,
   type KeyStatus,
+  type MerchantRecord,
   type QrPayload,
 } from '../lib/chain';
 
@@ -78,6 +82,8 @@ export function PayPage() {
   const [sigState, setSigState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [signature, setSignature] = useState<string | null>(null);
   const [keyStatus, setKeyStatus] = useState<KeyStatus>({ raw: null, registered: false, algorithmId: null, pubkeyBytes: null, possessionProven: null, pending: true });
+  const [verifyState, setVerifyState] = useState<InvoiceVerification | null>(null);
+  const [merchantRecord, setMerchantRecord] = useState<MerchantRecord | null>(null);
   const [blockNow, setBlockNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: 'paid' | 'refused'; text: string; txHash?: string } | null>(null);
@@ -128,6 +134,37 @@ export function PayPage() {
     fetchBlockNumber().then((b) => setBlockNow(b)).catch(() => undefined);
   }, [source, body, id]);
 
+  // Live on-chain signature check (Checkout.verify, eth_call) + merchant
+  // registry read, for the invoice as shown — including the tampered view,
+  // so the malware demo shows verify() returning valid=false before the
+  // broadcast. 'unavailable' (no verify() on the deployed contract yet)
+  // never blocks a payment; 'invalid' does, unless this is the tamper lab.
+  useEffect(() => {
+    if (!shownBody || sigState !== 'ready' || !signature) {
+      setVerifyState(null);
+      return;
+    }
+    let cancelled = false;
+    setVerifyState(null);
+    fetchInvoiceVerification(encodeCanonicalInvoiceBody(shownBody), signature)
+      .then((v) => { if (!cancelled) setVerifyState(v); })
+      .catch(() => { if (!cancelled) setVerifyState(null); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownBody, sigState, signature]);
+
+  useEffect(() => {
+    if (!body) {
+      setMerchantRecord(null);
+      return;
+    }
+    let cancelled = false;
+    fetchMerchantRecord(body.merchant)
+      .then((r) => { if (!cancelled) setMerchantRecord(r); })
+      .catch(() => { if (!cancelled) setMerchantRecord(null); });
+    return () => { cancelled = true; };
+  }, [body]);
+
   const keyGood = keyStatus.registered && keyStatus.algorithmId === 1 && keyStatus.possessionProven === true && keyStatus.pubkeyBytes === ML_DSA_87_PUBKEY_BYTES;
   // A failed READ must never be reported as "no registered key" — that is
   // a false negative (the merchant IS registered; the RPC just did not
@@ -169,6 +206,13 @@ export function PayPage() {
     }
     if (expired) {
       setResult({ kind: 'refused', text: `Not sent: this invoice expired at block ${shownBody.expiryBlock} (chain is at ${blockNow}). The checkout contract would revert with "invoice expired".` });
+      return;
+    }
+    // The live on-chain check already said the signature does not verify
+    // — paying would revert with BadMerchantSignature. (The tamper lab
+    // bypasses this on purpose: it wants the real failing tx hash.)
+    if (verifyState?.state === 'invalid' && !tampered) {
+      setResult({ kind: 'refused', text: 'Not sent: the signature does not verify on chain (Checkout.verify returned valid=false). The checkout contract would revert with BadMerchantSignature — no gas was spent.' });
       return;
     }
 
@@ -302,7 +346,9 @@ export function PayPage() {
           {source.kind === 'demo' && <p className="tm-pay__demo-note">Demo fixture: merchant and payee are the same address — this is a self-pay test invoice, so anyone can try the flow without a second account. A real invoice pays a different address.</p>}
           <p>Digest: <span className="tm-mono">{shortHash(digest!)}</span> — recomputed from the received body and matched against the QR before any payment. <Tag kind="RECORDED" title="Digest of the recorded demo invoice" /></p>
           <p className="tm-pay__keyline">Merchant key: {keyStatus.pending ? <>loading from the chain…</> : keyStatus.error ? <>could not be read from the chain — {keyStatus.error}. The pay stays blocked until the chain answers. <Tag kind="RECORDED" /></> : keyGood ? <>registered · ML-DSA-87 · PoP-proven <Tag kind="LIVE" /></> : <>{keyProblem} <Tag kind="RECORDED" /></>}.</p>
+          <p className="tm-pay__keyline">Merchant shop: {merchantRecord === null ? <>loading from the chain…</> : merchantRecord.state === 'found' ? <>{`“${merchantRecord.name}”`} — registered on chain, payout {shortAddr(merchantRecord.payout!)} <Tag kind="LIVE" /></> : merchantRecord.state === 'not-registered' ? <>not in the Tillmark merchant registry (naming only — the invoice still verifies by key) <Tag kind="RECORDED" /></> : <>registry read unavailable — {merchantRecord.note} <Tag kind="RECORDED" /></>}.</p>
           <p>Signature: {sigState === 'ready' ? <>fetched · 4,627 bytes <Tag kind="RECORDED" title="Signature bytes fetched for this invoice" /></> : sigState === 'missing' ? <>not found for this invoice <Tag kind="RECORDED" /></> : <>loading…</>}</p>
+          <p className="tm-pay__keyline">On-chain check: {sigState !== 'ready' ? <>waiting for the signature…</> : verifyState === null ? <>checking the signature on chain…</> : verifyState.state === 'verified' ? <>signature verified on chain — Checkout.verify returned valid=true <Tag kind="LIVE" /></> : verifyState.state === 'invalid' ? <>signature does NOT verify on chain (Checkout.verify returned valid=false) — do not pay; pay() would revert with BadMerchantSignature <Tag kind="RECORDED" /></> : <>on-chain verification unavailable — {verifyState.note} <Tag kind="RECORDED" /></>}.</p>
           {expired && <p className="tm-notice" role="alert">This invoice expired at block {body!.expiryBlock} (chain is at {blockNow}).</p>}
           {result && (
             <p className={`tm-notice ${result.kind === 'refused' ? 'tm-notice--bad' : ''}`} role="alert">
@@ -330,7 +376,7 @@ export function PayPage() {
             >
               <span>{tampered ? 'DEMO: restore real payee' : 'DEMO malware: swap the payee'}</span>
             </button>
-            <p className="tm-pay__demo-note">DEMO button — it rewrites the payee in this page only. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (“invoice signature does not match”); the failing tx hash is shown above. The swapped address is shown in the receipt above.</p>
+            <p className="tm-pay__demo-note">DEMO button — it rewrites the payee in this page only. Paying with the swapped payee really broadcasts a transaction that really reverts on chain (BadMerchantSignature — the contract's custom error for a signature that does not verify over the prefixed signed bytes); the failing tx hash is shown above. The swapped address is shown in the receipt above.</p>
           </div>
         </div>
       </div>

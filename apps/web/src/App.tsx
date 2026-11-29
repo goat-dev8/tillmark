@@ -8,6 +8,7 @@ import { WalletProvider } from './components/WalletConnect';
 import { Landing } from './pages/Landing';
 
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const MerchantPage = lazy(() => import('./pages/MerchantPage').then((m) => ({ default: m.MerchantPage })));
 const PayPage = lazy(() => import('./pages/PayPage').then((m) => ({ default: m.PayPage })));
 const CheckPage = lazy(() => import('./pages/CheckPage').then((m) => ({ default: m.CheckPage })));
 const JudgesPage = lazy(() => import('./pages/JudgesPage').then((m) => ({ default: m.JudgesPage })));
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="/about" element={<Navigate to="/" replace />} />
               <Route element={<AppShell />}>
                 <Route path="/app" element={<Dashboard />} />
+                <Route path="/merchant" element={<MerchantPage />} />
                 <Route path="/pay" element={<PayPage />} />
                 <Route path="/pay/:id" element={<PayPage />} />
                 <Route path="/check" element={<CheckPage />} />

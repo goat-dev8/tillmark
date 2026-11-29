@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
+  BAD_MERCHANT_SIGNATURE_SELECTOR,
   DEMO_CANONICAL,
   DEMO_DIGEST,
   DEMO_MESSAGE,
@@ -112,6 +113,11 @@ describe('pay calldata (checked against ethers encoding)', () => {
 describe('revert reason decoding', () => {
   it('decodes Error(string) blobs', () => {
     expect(decodeRevertReason(REVERT_BLOB)).toBe('invoice signature does not match');
+  });
+  it('decodes the BadMerchantSignature custom error (v2 tamper revert)', () => {
+    expect(decodeRevertReason(`0x${BAD_MERCHANT_SIGNATURE_SELECTOR}`)).toBe(
+      'BadMerchantSignature: invoice signature does not match',
+    );
   });
   it('returns null for non-Error data', () => {
     expect(decodeRevertReason('0x1234')).toBe(null);
