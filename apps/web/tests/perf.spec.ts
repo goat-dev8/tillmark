@@ -1,16 +1,19 @@
 import { test, expect } from '@playwright/test';
 
-test('reduced motion: Lenis off, marquees static, 0 errors', async ({ browser }) => {
+test('reduced motion: Lenis off, no marquee, proof chips unique, 0 errors', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   const errs: string[] = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
-  const marquee = await page.evaluate(() => {
-    const el = document.querySelector('.tm-marquee__track') as HTMLElement | null;
-    return el ? getComputedStyle(el).animationName : 'missing';
+  const proof = await page.evaluate(() => {
+    const tracks = document.querySelectorAll('.tm-marquee__track').length;
+    const chips = [...document.querySelectorAll('.tm-proof__chip')].map((el) => el.textContent ?? '');
+    return { tracks, chips: chips.length, unique: new Set(chips).size };
   });
-  expect(marquee).toBe('none');
+  expect(proof.tracks).toBe(0);
+  expect(proof.chips).toBe(8);
+  expect(proof.unique).toBe(8);
   await expect(page.getByRole('heading', { name: 'Pay only the signed invoice.' })).toBeVisible();
   expect(errs).toEqual([]);
   await ctx.close();

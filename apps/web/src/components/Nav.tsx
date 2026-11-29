@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 const LINKS: [string, string][] = [
-  ['How it works', '#story'],
-  ['Threat', '#threat'],
+  ['Receipt', '#receipt'],
+  ['Checkout', '#flow'],
   ['Proof', '#proof'],
   ['Judges', '/judges'],
 ];

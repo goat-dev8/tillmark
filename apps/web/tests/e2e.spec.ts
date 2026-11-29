@@ -12,16 +12,16 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('landing renders: hero, strip, story, proof, receipt', async ({ page }) => {
+test('landing renders: receipt, flow, proof, footer counts', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'Pay only the signed invoice.' })).toBeVisible();
-  await expect(page.getByTestId('hero-artefact')).toBeVisible();
+  await expect(page.getByTestId('receipt')).toBeVisible();
   await expect(page.getByText('Invoices paid')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From scan to receipt in four moves.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Receipts, not promises.' })).toBeVisible();
-  await expect(page.getByTestId('invoice-receipt')).toBeVisible();
   await expect(page.getByText('Testnet QOR is not money.').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -36,6 +36,7 @@ test('/app renders merchant dashboard + StartHere', async ({ page }) => {
 test('deep links /pay/demo and /check resolve; DEMO swap shows refusal', async ({ page }) => {
   await page.goto('/pay/demo?nolenis', { waitUntil: 'networkidle' });
   await expect(page.getByTestId('pay-page')).toBeVisible();
+  await expect(page.getByTestId('invoice-receipt')).toBeVisible();
   await expect(page.getByTestId('demo-malware-button')).toBeVisible();
   await page.getByTestId('demo-malware-button').click();
   await expect(page.getByTestId('pay-button')).toBeVisible();
