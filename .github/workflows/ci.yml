@@ -41,10 +41,15 @@ jobs:
       - name: Install
         run: npm ci
       # packages/shared is imported by path (@tillmark/shared -> ./dist),
-      # and dist/ is gitignored — build the workspaces first or the
-      # server suite fails resolving the shared entry point.
+      # and dist/ is gitignored. `npm run build --workspaces` builds in
+      # parallel, so build shared FIRST, then each dependent in turn —
+      # otherwise server/indexer/cli fail resolving the shared entry point.
       - name: Build workspaces
-        run: npm run build --workspaces --if-present
+        run: |
+          npm run build --workspace=@tillmark/shared --if-present
+          npm run build --workspace=@tillmark/server --if-present
+          npm run build --workspace=@tillmark/indexer --if-present
+          npm run build --workspace=@tillmark/cli --if-present
       - name: Tests (shared, server, indexer, cli)
         run: npm run test --workspaces --if-present
 

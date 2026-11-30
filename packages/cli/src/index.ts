@@ -449,7 +449,7 @@ async function cmdVerifyInvoice(args: Args): Promise<void> {
   const { readFileSync } = await import("node:fs");
   const invoicePath = req(args, "invoice");
   const raw: unknown = JSON.parse(readFileSync(invoicePath, "utf8"));
-  const envelope = raw as { body?: unknown; signature?: string; message?: string; digest?: string };
+  const envelope = raw as { body?: unknown; signature?: string; message?: string; digest?: string; signedMessage?: string };
   if (!envelope.body || typeof envelope.signature !== "string") {
     fail("invoice file must be an envelope { body, signature, message, digest }");
   }
