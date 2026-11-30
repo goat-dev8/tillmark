@@ -181,6 +181,38 @@ test('/check verifies the real demo digest (keccak256, not SHA-256)', async ({ p
   await expect(page.getByTestId('check-result')).toContainText(DEMO_FIXTURE.digest);
 });
 
+test('/check verifies demo-003 as paid (digest and payment tx)', async ({ page }) => {
+  // T-3: demo-003 was paid live (tx 0x2df33274…, block 10988242). The
+  // sandbox RPC stub answers '0x' for eth_call, so this test stubs
+  // paid(demo-003 digest) = true itself; the real chain read is verified
+  // live from the VM Chrome rig (paid() = true, checked 30 Nov 2026).
+  const DEMO_003_DIGEST = '0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6';
+  const DEMO_003_TX = '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9';
+  await page.route('https://evm-testnet.qore.host/**', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as { method?: string; id?: number; params?: [{ data?: string }] };
+    const data = body.params?.[0]?.data;
+    if (body.method === 'eth_call' && typeof data === 'string' && data.toLowerCase().includes(DEMO_003_DIGEST.slice(2))) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: `0x${'0'.repeat(63)}1` }) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
+  // Payment-tx path (one click).
+  await page.getByRole('button', { name: "try demo-003's payment tx" }).click();
+  const result = page.getByTestId('check-result');
+  await expect(result).toBeVisible();
+  await expect(result).toContainText('demo-003');
+  await expect(result).toContainText('10,988,242');
+  await expect(result).toContainText('0x2df33274');
+  await expect(result).toContainText('Paid on chain');
+  // Digest path (paste the digest, verify).
+  await page.getByLabel('Transaction hash').fill(DEMO_003_DIGEST);
+  await page.getByRole('button', { name: 'Verify hash' }).click();
+  await expect(result).toContainText('demo-003');
+  await expect(result).toContainText('Paid on chain');
+});
+
 test('payer phones are real device frames with notch + status bar', async ({ page }) => {
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const genuine = page.getByTestId('phone-genuine');
@@ -337,11 +369,11 @@ test('hero art: signature landscape is painted from the real signature, inside a
   await expect(page.locator('.tm-browser__url')).toContainText('tillmark.vercel.app');
   await expect(page.getByTestId('hero-diagram')).toBeVisible();
   // The proof strip cites the demo invoice's own on-chain paid receipt
-  // (demo-002, paid live in test-loop-1 fix verification, docs/DEPLOY.md).
+  // (demo-003, paid live in the G1 live-test, docs/DEPLOY.md).
   const strip = page.getByTestId('proof-strip');
-  await expect(strip).toContainText('0xe3e668');
-  await expect(strip).toContainText('10,964,508');
-  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0xe3e668'));
+  await expect(strip).toContainText('0x2df33274');
+  await expect(strip).toContainText('10,988,242');
+  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0x2df33274'));
 });
 
 test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {
