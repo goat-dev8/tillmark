@@ -15,6 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
+      # The forge suite shells out (--ffi) to test/helpers/pqc.mjs, which
+      # imports @qorechain/pqc from the root node_modules — install them
+      # first or all 44 tests fail with ERR_MODULE_NOT_FOUND.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install (for the --ffi node helper)
+        run: npm ci
       - name: Forge tests
         run: forge test
 
@@ -30,6 +40,11 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install
         run: npm ci
+      # packages/shared is imported by path (@tillmark/shared -> ./dist),
+      # and dist/ is gitignored — build the workspaces first or the
+      # server suite fails resolving the shared entry point.
+      - name: Build workspaces
+        run: npm run build --workspaces --if-present
       - name: Tests (shared, server, indexer, cli)
         run: npm run test --workspaces --if-present
 
