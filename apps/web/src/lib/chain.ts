@@ -404,6 +404,17 @@ export const DEMO_MESSAGE = fixture.message;
 export const DEMO_DIGEST = fixture.digest;
 export const DEMO_SIGNATURE_HEX = fixture.signatureHex;
 export const DEMO_PUBLIC_KEY_HEX = fixture.publicKeyHex;
+
+/** demo-003 — the previous hero fixture, paid live via QoreX 29 Nov 2026
+ *  (tx 0x2df33274…, block 10988242, Paid event, gasUsed 616,658).
+ *  It is history now: the hero fixture is demo-004. The verifier
+ *  (/check) recognises demo-003's digest and its payment tx and reads
+ *  paid() live for its digest (T-3), and /check lists its receipt (T-2).
+ *  Digest verified live against the v2 contract 30 Nov 2026:
+ *  paid(0x8096087d…) = true, paid(demo-004 digest) = false. */
+export const DEMO_003_DIGEST = '0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6';
+export const DEMO_003_TX = '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9';
+export const DEMO_003_BLOCK = 10988242;
 export function demoSignatureBytes(): Uint8Array {
   return hexToBytes(DEMO_SIGNATURE_HEX);
 }

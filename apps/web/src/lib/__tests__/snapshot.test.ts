@@ -39,12 +39,12 @@ describe('recorded snapshot consistency', () => {
   it('every snapshot paid tx is listed on /check', () => {
     const s = JSON.parse(readFileSync(SNAPSHOT_PATH, 'utf8'));
     const checkPage = readFileSync(CHECK_PAGE_PATH, 'utf8');
-    // /check lists the two v2 genuine pays; the four v1 pays are in the
+    // /check lists the three v2 genuine pays; the four v1 pays are in the
     // snapshot and docs/DEPLOY.md only.
     const v2Pays = s.paid_txs.filter((h: string) =>
-      ['0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a'].includes(h),
+      ['0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9'].includes(h),
     );
-    expect(v2Pays).toHaveLength(2);
+    expect(v2Pays).toHaveLength(3);
     for (const h of v2Pays) expect(checkPage).toContain(h);
   });
 });
