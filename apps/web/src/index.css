@@ -562,7 +562,14 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .tm-dash-tabs [role="tab"] { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--tm-ink); border-bottom: none; border-radius: 12px 12px 0 0; background: none; color: var(--tm-muted); font: 800 15px Archivo, system-ui, sans-serif; cursor: pointer; }
 .tm-dash-tabs [role="tab"]:hover { color: var(--tm-ink); }
 .tm-dash-tabs [role="tab"][aria-selected="true"] { background: var(--tm-surface); color: var(--tm-ink); box-shadow: 3px 3px 0 rgba(27, 24, 21, 0.9); }
-.tm-dash-tabs__short { display: none; }
+/* One label per tab (single span) — the old full+short pair doubled the
+ * tab's textContent. On phones the full label fits at 13px with tight
+ * padding instead of swapping to a second span. */
+@media (max-width: 767px) {
+  /* Below 768px the app header is pinned above the tab bar. */
+  .tm-dash-tabs { top: 65px; }
+  .tm-dash-tabs [role="tab"] { font-size: 13px; padding: 10px 6px; white-space: nowrap; }
+}
 
 @media (max-width: 900px) {
   .tm-flowstep__steps { grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -574,12 +581,6 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
   .tm-proofband__nums { grid-template-columns: 1fr 1fr; }
   .tm-proofband__nums strong { font-size: 1.35rem; white-space: nowrap; }
   .tm-txchip__copy { margin-left: 0; }
-}
-@media (max-width: 767px) {
-  /* Below 768px the app header is pinned above the tab bar. */
-  .tm-dash-tabs { top: 65px; }
-  .tm-dash-tabs__full { display: none; }
-  .tm-dash-tabs__short { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-flowstep__node--current::after { animation: none; }

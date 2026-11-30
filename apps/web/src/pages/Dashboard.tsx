@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { StartHere, type StartState } from '../components/StartHere';
@@ -72,7 +72,24 @@ export function Dashboard() {
   // Legacy section anchors (#proof-band, #create-invoice, #demo-panel,
   // #wallet-section) map to the tab that now holds that section.
   const [activeTab, setActiveTab] = useState<DashTabId>(() => tabForHash(window.location.hash));
-  const tabBarRef = useRef<HTMLDivElement>(null);
+  // Scroll-anchoring yo-yo — measured first-hand 30 Nov 2026 (VM Chrome,
+  // 1440px + 390px): switching tabs swaps panels of different heights
+  // (docH 1470 → 1148 desktop, 2358 → 1853 mobile), the browser clamps
+  // scrollY to the new max (408 → 248 desktop, 1211 → 1009 mobile), and
+  // Chrome's scroll anchoring then yanks it back to the old max
+  // (248 → 408 / 1009 → 1211) the moment the tall panel returns. That
+  // instant 160–202px yank, plus 100% of the content below the sticky
+  // tab bar being replaced, is exactly what reads as a page reload —
+  // although the document never reloads, nothing remounts, the form
+  // state survives, and the only network traffic on a switch is two
+  // one-time woff2 font loads (no ledger refetch, no loader). Turning
+  // anchoring off while this page is mounted keeps scrollY stable
+  // (clamped to the new max at most); it is restored on unmount.
+  useEffect(() => {
+    const prev = document.documentElement.style.overflowAnchor;
+    document.documentElement.style.overflowAnchor = 'none';
+    return () => { document.documentElement.style.overflowAnchor = prev; };
+  }, []);
   useEffect(() => {
     // A legacy anchor (#proof-band, #create-invoice, #demo-panel,
     // #wallet-section) is normalised to its canonical tab hash, on load
@@ -94,23 +111,17 @@ export function Dashboard() {
       window.removeEventListener('popstate', onNav);
     };
   }, []);
+  // Instant client-side switch: setState + a pushState hash entry, and
+  // nothing else. The panels stay mounted (hidden, not unmounted), so
+  // form state survives and no data is refetched. There is deliberately
+  // NO scrollTo here: the old code scrolled to the tab bar on every
+  // switch, which — on top of the anchoring yank above — is the reload
+  // feel. The bar is sticky, so it is always in view anyway.
   const selectTab = useCallback((id: DashTabId) => {
     setActiveTab(id);
     if (window.location.hash !== `#${id}`) {
       history.pushState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
     }
-    // If the visitor had scrolled deep inside the old tab, bring the tab
-    // bar (and the new panel's top) back into view — the sticky bar alone
-    // would leave them staring at the middle of the new panel.
-    requestAnimationFrame(() => {
-      const bar = tabBarRef.current;
-      if (!bar) return;
-      let y = 0;
-      let el: HTMLElement | null = bar;
-      while (el) { y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
-      const target = y - (window.innerWidth < 768 ? 65 : 0);
-      if (window.scrollY > target) window.scrollTo({ top: target, behavior: 'auto' });
-    });
   }, []);
   // ARIA tabs keyboard pattern: arrows move between tabs (and select),
   // Home/End jump to the first/last tab. Tab/Shift+Tab leave the bar.
@@ -238,11 +249,10 @@ export function Dashboard() {
     <div className="tm-page" data-testid="dashboard">
       <h1>Merchant — sign an invoice</h1>
       <p className="tm-lead">Create the invoice body here. Signing happens in your own signer — this page never asks for a secret.</p>
-      <div className="tm-dash-tabs" role="tablist" aria-label="Merchant flows" ref={tabBarRef}>
+      <div className="tm-dash-tabs" role="tablist" aria-label="Merchant flows">
         {DASH_TABS.map((t) => (
           <button key={t.id} type="button" role="tab" id={`dash-tab-${t.id}`} aria-selected={activeTab === t.id} aria-controls={t.id} tabIndex={activeTab === t.id ? 0 : -1} data-testid={`dash-tab-${t.id}`} onClick={() => selectTab(t.id)} onKeyDown={(e) => onTabKeyDown(e, t.id)}>
-            <span className="tm-dash-tabs__full">{t.label}</span>
-            <span className="tm-dash-tabs__short">{t.shortLabel}</span>
+            <span>{t.label}</span>
           </button>
         ))}
       </div>

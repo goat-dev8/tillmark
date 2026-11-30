@@ -17,15 +17,16 @@ export type DashTabId = 'overview' | 'create' | 'proof';
 
 export interface DashTab {
   id: DashTabId;
+  /** The one label, rendered in a single span. Two spans (full + short)
+   *  doubled the tab's textContent ("OverviewOverview") — one label,
+   *  sized down by CSS on phones, is the whole fix. */
   label: string;
-  /** Short label for narrow screens. */
-  shortLabel: string;
 }
 
 export const DASH_TABS: DashTab[] = [
-  { id: 'overview', label: 'Overview', shortLabel: 'Overview' },
-  { id: 'create', label: 'Create invoice', shortLabel: 'Create' },
-  { id: 'proof', label: 'Proof', shortLabel: 'Proof' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'create', label: 'Create invoice' },
+  { id: 'proof', label: 'Proof' },
 ];
 
 /** Resolve a URL hash (with or without the leading #) to a tab.
