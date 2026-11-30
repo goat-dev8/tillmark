@@ -5,12 +5,13 @@
  * Every function is nullable, never throwing: when a live read fails the
  * dashboard falls back to its recorded snapshot, honestly labelled.
  *
- * Verified live 30 Nov 2026 (~00:30 EET): Diana block ~10,993,050;
- * indexer /health lastScannedBlock 10993015, paidCount 4 (v2 only),
- * lastError null; demo-003 tx 0x2df33274… block 10988242 status 1 with
- * the Paid event; paid(demo-003 digest) = true on chain; demo merchant
- * key registered + PoP-proven (pqcKeyStatus), but NOT in the v2
- * merchants() registry (registry membership is optional for pay()).
+ * Verified live 30 Nov 2026 (~06:00 EET): Diana block ~11,011,700;
+ * indexer /health lastScannedBlock 11011694, paidCount 5 (v2 only),
+ * lastError null; demo-004 tx 0x2c42bb7d… block 11010821 status 1 with
+ * the Paid event; paid(demo-004 digest) = true on chain; paid(demo-005
+ * digest) = false; demo merchant key registered + PoP-proven
+ * (pqcKeyStatus), but NOT in the v2 merchants() registry (registry
+ * membership is optional for pay()).
  */
 import {
   CONTRACT_ADDRESS,

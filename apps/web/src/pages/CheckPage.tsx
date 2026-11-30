@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CONTRACT_ADDRESS, DEMO_003_BLOCK, DEMO_003_DIGEST, DEMO_003_TX, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, fetchPaidOnChain, shortHash } from '../lib/chain';
+import { CONTRACT_ADDRESS, DEMO_003_BLOCK, DEMO_003_DIGEST, DEMO_003_TX, DEMO_004_BLOCK, DEMO_004_DIGEST, DEMO_004_TX, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, fetchPaidOnChain, shortHash } from '../lib/chain';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { FactList } from '../components/bits';
 
-/** Live receipts from the v2 contract's own test run (29 Nov 2026,
+/** Live receipts from the v2 contract's own test run (29–30 Nov 2026,
  *  docs/DEPLOY.md) — team test runs, not outside users.
- *  3 genuine pays + 18 refusal receipts = 21 rows, matching the
- *  snapshot (7 paid / 18 refused / 7 signed). The four v1 pays are
- *  not listed here as rows — the snapshot counts them (v1 x4 + v2 x3
- *  = 7); this page lists the three v2 pays. Every refusal below
- *  was re-checked on chain (status 0) when the snapshot was updated
- *  from 14 to 18 on 29 Nov 2026: the four demo-002 tampers were
- *  missing from the snapshot although they were already listed here,
- *  and the ten v1 refusals plus the v2 SHA-256 binding refusal were
- *  missing from this page although they were already in the snapshot.
- *  Both lists now carry the same 18. */
+ *  5 genuine pays + 18 refusal receipts = 23 rows. The snapshot
+ *  (7 paid / 18 refused / 7 signed, 29 Nov 2026) counts 4 v1 pays +
+ *  3 v2 pays in `paid_txs`; demo-001's v2 pay and demo-004's v2 pay
+ *  are recorded in docs/DEPLOY.md and the README proof table, making
+ *  9 genuine pays in total (4 v1 + 5 v2). The four v1 pays are
+ *  not listed here as rows — the snapshot counts them; this page lists
+ *  all five v2 pays. Every refusal below was re-checked on chain
+ *  (status 0) when the snapshot was updated from 14 to 18 on 29 Nov
+ *  2026: the four demo-002 tampers were missing from the snapshot
+ *  although they were already listed here, and the ten v1 refusals
+ *  plus the v2 SHA-256 binding refusal were missing from this page
+ *  although they were already in the snapshot. Both lists now carry
+ *  the same 18. */
 const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
+  { label: 'Genuine pay — demo invoice (demo-004), 0.01 QOR, paid() = true', tx: '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d', block: 11010821, outcome: 'Paid · status 1' },
+  { label: 'Genuine pay — demo invoice (demo-001), 0.01 QOR, paid() = true', tx: '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e', block: 10960770, outcome: 'Paid · status 1' },
   { label: 'Genuine pay — demo invoice (demo-002), 0.01 QOR, paid() = true', tx: '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', block: 10964508, outcome: 'Paid · status 1' },
   { label: 'Genuine pay — demo invoice (demo-003), 0.01 QOR, paid() = true', tx: '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9', block: 10988242, outcome: 'Paid · status 1' },
   { label: 'Swapped payee — demo invoice (demo-002), BadMerchantSignature', tx: '0x290fd036d5000854e7681eb076f69f66138f44a49b38e192fa7fe3d13412c7f5', block: 10964471, outcome: 'Reverted · status 0' },
@@ -59,18 +64,27 @@ export function CheckPage() {
       .catch(() => { if (!cancelled) setDemoPaid(null); });
     return () => { cancelled = true; };
   }, []);
-  // The previous demo fixture, demo-003, was paid live (tx 0x2df33274…,
-  // block 10,988,242) — its digest and its payment tx both verify here,
+  // The previous demo fixture, demo-004, was paid live (tx 0x2c42bb7d…,
+  // block 11010821) — its digest and its payment tx both verify here,
   // with paid() read live for its digest. The old code only matched the
-  // current fixture digest, so a judge pasting demo-003's hash got
-  // "No receipt matches" although the chain says paid() = true (T-3).
-  const [matched, setMatched] = useState<'demo' | 'demo-003' | null>(null);
+  // current fixture digest, so a judge pasting demo-004's hash got
+  // "No receipt matches" although the chain says paid() = true (T-3
+  // covered demo-003 the same way). demo-003 keeps verifying too.
+  const [matched, setMatched] = useState<'demo' | 'demo-003' | 'demo-004' | null>(null);
   const [demo003Paid, setDemo003Paid] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetchPaidOnChain(DEMO_003_DIGEST)
       .then((p) => { if (!cancelled) setDemo003Paid(p); })
       .catch(() => { if (!cancelled) setDemo003Paid(null); });
+    return () => { cancelled = true; };
+  }, []);
+  const [demo004Paid, setDemo004Paid] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPaidOnChain(DEMO_004_DIGEST)
+      .then((p) => { if (!cancelled) setDemo004Paid(p); })
+      .catch(() => { if (!cancelled) setDemo004Paid(null); });
     return () => { cancelled = true; };
   }, []);
 
@@ -94,9 +108,11 @@ export function CheckPage() {
     setBusy(true);
     // The demo invoice's message digest is the verifiable artefact until the
     // indexer serves real receipts. Only the demo digest matches — plus
-    // demo-003's digest and its payment tx (T-3): demo-003 was paid live,
-    // so its hash must verify as Paid, not "No receipt matches".
+    // demo-004's digest and its payment tx, and demo-003's digest and
+    // its payment tx (T-3): demo-004 and demo-003 were both paid live,
+    // so their hashes must verify as Paid, not "No receipt matches".
     if (value === demoDigest.toLowerCase()) { setDigest(demoDigest); setMatched('demo'); }
+    else if (value === DEMO_004_DIGEST.toLowerCase() || value === DEMO_004_TX.toLowerCase()) { setDigest(DEMO_004_DIGEST); setMatched('demo-004'); }
     else if (value === DEMO_003_DIGEST.toLowerCase() || value === DEMO_003_TX.toLowerCase()) { setDigest(DEMO_003_DIGEST); setMatched('demo-003'); }
     else setNotFound(true);
     setBusy(false);
@@ -112,18 +128,23 @@ export function CheckPage() {
     verify(undefined, DEMO_003_TX);
   }
 
+  function tryDemo004() {
+    setInput(DEMO_004_TX);
+    verify(undefined, DEMO_004_TX);
+  }
+
   const isDemo = digest !== null;
   return (
     <div className="tm-page" data-testid="check-page">
       <h1>Verify a receipt</h1>
-      <p className="tm-lead">Paste a transaction hash. Until the indexer is live, the demo invoice digest and demo-003's digest / payment tx verify here.</p>
+      <p className="tm-lead">Paste a transaction hash. Until the indexer is live, the demo invoice digest, demo-004's digest / payment tx and demo-003's digest / payment tx verify here.</p>
       <form onSubmit={(e) => void verify(e)} className="tm-form tm-form--inline">
         <label>Transaction hash
           <input className="tm-mono" value={input} onChange={(e) => setInput(e.target.value)} placeholder="0x…" inputMode="text" autoComplete="off" aria-label="Transaction hash" />
         </label>
         <button className="tm-btn tm-btn--primary" type="submit" disabled={busy}><span>{busy ? 'Checking…' : 'Verify hash'}</span></button>
       </form>
-      <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo}>Try the demo invoice digest</button> — the one hash this page can verify today. Or <button type="button" className="tm-linklike" onClick={tryDemo003}>try demo-003's payment tx</button> — the previous demo fixture, paid live.</p>
+      <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo}>Try the demo invoice digest</button> — the one hash this page can verify today. Or <button type="button" className="tm-linklike" onClick={tryDemo004}>try demo-004's payment tx</button> — the previous demo fixture, paid live. Or <button type="button" className="tm-linklike" onClick={tryDemo003}>try demo-003's payment tx</button> — the demo fixture before that, paid live.</p>
       <h2>How verification works</h2>
       <ol className="tm-steps">
         <li><strong>Digest.</strong> The invoice digest is keccak256 of the canonical message (<span className="tm-mono">tillmark-invoice-v1|qorechain-diana|…</span>). The contract hashes the same bytes — a different body can never produce the same digest.</li>
@@ -140,7 +161,7 @@ export function CheckPage() {
           },
           {
             label: 'Counts',
-            value: '3 pays · 18 refusals — matching the recorded snapshot (7 paid / 18 refused / 7 signed; the four v1 pays are counted in the snapshot, not listed here).',
+            value: '5 pays · 18 refusals — 9 genuine pays in total (4 on v1 + 5 on v2, all five v2 pays listed below; the four v1 pays are counted in the recorded snapshot, not listed here).',
             chip: { text: 'On chain', tone: 'recorded' },
           },
         ]}
@@ -153,8 +174,43 @@ export function CheckPage() {
       <p className="tm-form__note">The demo invoice digest, for copy-paste: <span className="tm-mono tm-break">{demoDigest}</span>{' '}
         <button type="button" className="tm-linklike" onClick={() => void copyDigest()}>{copied ? 'Copied ✓' : 'Copy digest'}</button></p>
       {error && <p className="tm-notice" role="alert">{error}</p>}
-      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest and demo-003's digest or payment tx verify here until the indexer is live.</p>}
+      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest, demo-004's digest or payment tx, and demo-003's digest or payment tx verify here until the indexer is live.</p>}
       {hash && !digest && !notFound && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}
+      {isDemo && matched === 'demo-004' && (
+        <div data-testid="check-result">
+          <p>demo-004 — the previous demo invoice, paid live on Diana (30 Nov 2026). Its message digest is keccak256 of its canonical message:</p>
+          <FactList
+            rows={[
+              {
+                label: 'Digest',
+                value: <span className="tm-mono tm-break">{digest}</span>,
+                chip: { text: 'Matched', tone: 'ok' },
+              },
+              {
+                label: 'Payment tx',
+                value: (<a className="tm-mono tm-break" href={explorerTx(DEMO_004_TX)} target="_blank" rel="noreferrer">{DEMO_004_TX}</a>),
+                chip: { text: 'On chain', tone: 'recorded' },
+              },
+              {
+                label: 'Block',
+                value: DEMO_004_BLOCK.toLocaleString(),
+                chip: { text: 'On chain', tone: 'recorded' },
+              },
+              {
+                label: 'Status',
+                value: demo004Paid === true ? 'Paid on chain — paid() is true for its digest.' : demo004Paid === false ? 'Unpaid on chain.' : 'Reading paid() from the chain…',
+                chip: demo004Paid === true
+                  ? { text: 'Paid', tone: 'ok' }
+                  : demo004Paid === false
+                    ? { text: 'Unpaid', tone: 'muted' }
+                    : { text: 'Checking', tone: 'muted' },
+              },
+            ]}
+          />
+          {demo004Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-004 was the previous demo fixture; the current unpaid fixture is demo-005.</p>}
+          <p><a href={explorerTx(DEMO_004_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
+        </div>
+      )}
       {isDemo && matched === 'demo-003' && (
         <div data-testid="check-result">
           <p>demo-003 — the previous demo invoice, paid live on Diana (29 Nov 2026). Its message digest is keccak256 of its canonical message:</p>
@@ -186,7 +242,7 @@ export function CheckPage() {
               },
             ]}
           />
-          {demo003Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-003 was the previous demo fixture; the current unpaid fixture is demo-004.</p>}
+          {demo003Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-003 was the demo fixture before demo-004 (also paid live, 30 Nov 2026); the current unpaid fixture is demo-005.</p>}
           <p><a href={explorerTx(DEMO_003_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
         </div>
       )}

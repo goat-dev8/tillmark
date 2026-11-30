@@ -139,7 +139,7 @@ test('hero diagram is alive: two frames 1.5s apart differ', async ({ page }) => 
   await expect(page.locator('.tm-hero-flow__label').first()).toContainText('4,627-byte sig');
   await expect(page.locator('.tm-hero-flow__label').nth(1)).toContainText('pqcVerify');
   // Paid card names the recorded block honestly
-  await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 29 Nov 2026');
+  await expect(page.getByTestId('hero-node-4')).toContainText('Recorded · 30 Nov 2026');
   await expect(page.getByTestId('hero-node-4')).toContainText('616,730');
 });
 
@@ -210,6 +210,39 @@ test('/check verifies demo-003 as paid (digest and payment tx)', async ({ page }
   await page.getByLabel('Transaction hash').fill(DEMO_003_DIGEST);
   await page.getByRole('button', { name: 'Verify hash' }).click();
   await expect(result).toContainText('demo-003');
+  await expect(result).toContainText('Paid on chain');
+});
+
+test('/check verifies demo-004 as paid (digest and payment tx)', async ({ page }) => {
+  // demo-004 was paid live 30 Nov 2026 (tx 0x2c42bb7d…, block 11010821).
+  // Same stub shape as the demo-003 test above: the sandbox RPC stub
+  // answers '0x' for eth_call, so this test stubs paid(demo-004 digest)
+  // = true itself; the real chain read is verified live from the VM
+  // Chrome rig (paid() = true, checked 30 Nov 2026).
+  const DEMO_004_DIGEST = '0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138';
+  const DEMO_004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
+  await page.route('https://evm-testnet.qore.host/**', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as { method?: string; id?: number; params?: [{ data?: string }] };
+    const data = body.params?.[0]?.data;
+    if (body.method === 'eth_call' && typeof data === 'string' && data.toLowerCase().includes(DEMO_004_DIGEST.slice(2))) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: `0x${'0'.repeat(63)}1` }) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/check?nolenis', { waitUntil: 'networkidle' });
+  // Payment-tx path (one click).
+  await page.getByRole('button', { name: "try demo-004's payment tx" }).click();
+  const result = page.getByTestId('check-result');
+  await expect(result).toBeVisible();
+  await expect(result).toContainText('demo-004');
+  await expect(result).toContainText('11,010,821');
+  await expect(result).toContainText('0x2c42bb7d');
+  await expect(result).toContainText('Paid on chain');
+  // Digest path (paste the digest, verify).
+  await page.getByLabel('Transaction hash').fill(DEMO_004_DIGEST);
+  await page.getByRole('button', { name: 'Verify hash' }).click();
+  await expect(result).toContainText('demo-004');
   await expect(result).toContainText('Paid on chain');
 });
 
@@ -369,11 +402,11 @@ test('hero art: signature landscape is painted from the real signature, inside a
   await expect(page.locator('.tm-browser__url')).toContainText('tillmark.vercel.app');
   await expect(page.getByTestId('hero-diagram')).toBeVisible();
   // The proof strip cites the demo invoice's own on-chain paid receipt
-  // (demo-003, paid live in the G1 live-test, docs/DEPLOY.md).
+  // (demo-004, paid live 30 Nov 2026, docs/DEPLOY.md).
   const strip = page.getByTestId('proof-strip');
-  await expect(strip).toContainText('0x2df33274');
-  await expect(strip).toContainText('10,988,242');
-  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0x2df33274'));
+  await expect(strip).toContainText('0x2c42bb7d');
+  await expect(strip).toContainText('11,010,821');
+  await expect(strip.locator('a')).toHaveAttribute('href', expect.stringContaining('explore.qore.network/tx/0x2c42bb7d'));
 });
 
 test('dashboard sidebar is fixed: it never scrolls away and never covers content', async ({ page }) => {

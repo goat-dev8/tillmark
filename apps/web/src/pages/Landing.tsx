@@ -93,7 +93,7 @@ function Receipt() {
           <HeroDiagram />
         </div>
         <p className="tm-proofstrip" data-testid="proof-strip">
-          A paid receipt on Diana — the previous demo invoice (demo-003) was paid live: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9')} target="_blank" rel="noreferrer">0x2df33274…</a> · block 10,988,242 · Paid-event digest 0x8096087d… — that invoice is paid, so it can never be paid again. This demo invoice (demo-004) is fresh and unpaid — the button below pays it.
+          A paid receipt on Diana — the previous demo invoice (demo-004) was paid live: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d')} target="_blank" rel="noreferrer">0x2c42bb7d…</a> · block 11,010,821 · Paid-event digest 0xfe6da572… — that invoice is paid, so it can never be paid again. This demo invoice (demo-005) is fresh and unpaid — the button below pays it.
         </p>
       </div>
       <div className="tm-wrap">

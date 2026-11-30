@@ -49,6 +49,28 @@ via **QoreX** (EIP-6963, same payer `0xB9c49f02…`):
   `Checkout.verify` valid=true, `paid(digest)` false at generation
   (head 10988306). demo-004 is the current hero fixture; demo-003 now
   reads as paid/receipt.
+
+## Demo-004 paid live + demo-005 rotation (30 Nov 2026, Judge B live-test)
+
+demo-004 was paid live from the VM Chrome machine with the real wallet
+via **QoreX** (EIP-6963, same payer `0xB9c49f02…` as demo-003):
+
+- Pay tx: `0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d`
+  status=1, block **11010821**, nonce 155, gasUsed 617126, value 0.01 QOR.
+  `Paid` event emitted (invoiceHash
+  `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138`,
+  merchant `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`, payer
+  `0xb9c49f02fbcfad4390a255f5647410e2e38d0d48`, amount 0.01 QOR);
+  `paid(digest)` true afterwards. QoreX auto-opened a SCOPED 1-tx
+  window for the pay (targets = checkout only). Explorer:
+  https://explore.qore.network/tx/0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d
+- Fixture rotated immediately after the pay (`script/gen_demo_fixture.mjs
+  demo-005`): order `demo-005`, nonce 3224146856, expiry block 13011983,
+  digest `0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781`,
+  `Checkout.verify` valid=true, `paid(digest)` false at generation
+  (head 11011983). demo-005 is the current hero fixture; demo-004 now
+  reads as paid/receipt. Genuine pays total **9** (v1 x4 + v2 x5);
+  the indexer `paidCount` is 5 (v2 only).
 - Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
 - Deploy block: 10954801
 - Deploy gas limit: 3245511 — receipt gasUsed: 2704593 (receipt gasUsed is floored at 50% of the gas limit on Diana; see probes)
@@ -441,3 +463,10 @@ live (tx `0x2df33274…`, block 10988242, `Paid` event invoiceHash
 as written before that pay — it is not rewritten. demo-003 is now
 historic-paid; the current unpaid hero fixture is demo-004 (digest
 `0xfe6da572…`, `paid()` false, verified live 29 Nov 2026 ~23:30 EET).
+
+Update — demo-004 live pay (30 Nov 2026): demo-004 was paid live
+(tx `0x2c42bb7d…`, block 11010821, `Paid` event invoiceHash
+`0xfe6da572…`, `paid(digest)` true afterwards), so genuine pays total
+**9** (v1 x4 + v2 x5; the indexer `paidCount` is 5). demo-004 is now
+historic-paid; the current unpaid hero fixture is demo-005 (digest
+`0x4688a70d…`, `paid()` false, verified live 30 Nov 2026).

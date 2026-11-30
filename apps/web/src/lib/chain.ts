@@ -405,13 +405,24 @@ export const DEMO_DIGEST = fixture.digest;
 export const DEMO_SIGNATURE_HEX = fixture.signatureHex;
 export const DEMO_PUBLIC_KEY_HEX = fixture.publicKeyHex;
 
-/** demo-003 — the previous hero fixture, paid live via QoreX 29 Nov 2026
- *  (tx 0x2df33274…, block 10988242, Paid event, gasUsed 616,658).
- *  It is history now: the hero fixture is demo-004. The verifier
- *  (/check) recognises demo-003's digest and its payment tx and reads
- *  paid() live for its digest (T-3), and /check lists its receipt (T-2).
+/** demo-004 — the previous hero fixture, paid live 30 Nov 2026
+ *  (tx 0x2c42bb7d…, block 11010821, Paid event, gasUsed 617,126).
+ *  It is history now: the hero fixture is demo-005. The verifier
+ *  (/check) recognises demo-004's digest and its payment tx and reads
+ *  paid() live for its digest, and /check lists its receipt.
  *  Digest verified live against the v2 contract 30 Nov 2026:
- *  paid(0x8096087d…) = true, paid(demo-004 digest) = false. */
+ *  paid(0xfe6da572…) = true, paid(demo-005 digest) = false. */
+export const DEMO_004_DIGEST = '0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138';
+export const DEMO_004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
+export const DEMO_004_BLOCK = 11010821;
+
+/** demo-003 — the hero fixture before demo-004, paid live via QoreX
+ *  29 Nov 2026 (tx 0x2df33274…, block 10988242, Paid event,
+ *  gasUsed 616,658). The verifier (/check) recognises demo-003's
+ *  digest and its payment tx and reads paid() live for its digest
+ *  (T-3), and /check lists its receipt (T-2).
+ *  Digest verified live against the v2 contract 30 Nov 2026:
+ *  paid(0x8096087d…) = true. */
 export const DEMO_003_DIGEST = '0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6';
 export const DEMO_003_TX = '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9';
 export const DEMO_003_BLOCK = 10988242;

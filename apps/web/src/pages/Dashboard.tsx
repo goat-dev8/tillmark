@@ -53,11 +53,12 @@ function payLinkFor(body: CanonicalInvoiceBody): string {
   return encodePayLink(buildQrPayload({ id: digest.slice(2, 18), url: `${location.origin}/pay/${digest.slice(2, 18)}`, digest, body }));
 }
 
-/** Label for a v2 payment, by tx hash — the four genuine v2 pays, read
- *  live from the indexer 30 Nov 2026 (demo-003 is the latest). Anything
+/** Label for a v2 payment, by tx hash — the five genuine v2 pays, read
+ *  live from the indexer 30 Nov 2026 (demo-004 is the latest). Anything
  *  else is labelled by its invoice hash, never guessed. */
 const V2_PAY_LABELS: Record<string, string> = {
-  '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9': 'demo-003 · latest',
+  '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d': 'demo-004 · latest',
+  '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9': 'demo-003',
   '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a': 'demo-002',
   '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e': 'demo-001',
   '0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267': 'first v2 pay',

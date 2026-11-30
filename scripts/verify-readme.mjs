@@ -30,6 +30,8 @@ const CODE_HASH = '0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9f
 // README proof table, not in the 29 Nov snapshot.
 const DEMO001_TX = '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e';
 const DEMO004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
+// The current unpaid hero fixture (demo-005, generated 30 Nov 2026).
+const DEMO005_DIGEST = '0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781';
 const QCAI_URL = 'https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F';
 const SITE = 'https://tillmark-v4.vercel.app';
 const SERVER_HEALTH = 'https://tillmark-invoice-server.onrender.com/health';
@@ -162,6 +164,18 @@ for (const txHash of snapshot.refusal_txs) {
   for (const entry of paid) {
     check(`indexer entry ${entry.txHash.slice(0, 10)}… is a verified pay`, allPaid.includes(entry.txHash));
   }
+}
+
+// --- 8b. Current demo fixture is demo-005, unpaid -------------------------
+{
+  const fixture = JSON.parse(readFileSync(path.join(ROOT, 'apps/web/src/lib/signatureFixture.json'), 'utf8'));
+  check('fixture orderId is demo-005', fixture.orderId === 'demo-005', fixture.orderId);
+  check('fixture digest matches the recorded demo-005 digest', (fixture.digest || '').toLowerCase() === DEMO005_DIGEST, fixture.digest);
+  check('fixture digest is keccak256 of its canonical message', ethers.keccak256(ethers.toUtf8Bytes(fixture.message)) === DEMO005_DIGEST);
+  check('fixture orderIdHash is keccak256("demo-005")', fixture.orderIdHash.toLowerCase() === ethers.keccak256(ethers.toUtf8Bytes('demo-005')));
+  const paidRes = await rpc('eth_call', [{ to: V2, data: paidSel + DEMO005_DIGEST.slice(2) }, 'latest']);
+  check('demo-005 paid(digest) is false (fresh unpaid fixture)', BigInt(paidRes) === 0n, paidRes);
+  check('README names the demo-005 digest', readme.toLowerCase().includes(DEMO005_DIGEST));
 }
 
 // --- 9. README carries the verified facts --------------------------------------
