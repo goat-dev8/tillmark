@@ -9,7 +9,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 
 **Testnet only** — QoreChain Diana, EVM chain id 9800. Testnet QOR is not money.
 
-- **Live site:** <https://tillmark.vercel.app> — landing, `/pay/demo` (demo-004),
+- **Live site:** <https://tillmark-v4.vercel.app> — landing, `/pay/demo` (demo-004),
 - **Featured image (project page):** [`docs/cover.webp`](docs/cover.webp) — 2048×1152, the cover uploaded to build.qorechain.io.
   `/check` (verify a receipt), `/judges` (verify in sixty seconds)
 - **Live contract:** [`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`](https://explore.qore.network/address/0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e)
@@ -24,7 +24,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
-> **Last verified: 30 Nov 2026** (chain head 11,001,585 at verification time).
+> **Last verified: 30 Nov 2026** (chain head 11,011,307 at verification time).
 > Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
@@ -81,7 +81,7 @@ not the current demo.
 | Digest | `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138` — equals `keccak256(canonical message)` |
 | Merchant = payee | `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f` (`qor1yp0056t3787tvsp6vhkurak2lwduhqn0ycmn6q`) — a self-pay test invoice |
 | Amount | `10000000000000000` wei = 0.01 QOR, denom `uqor` |
-| Status | **Unpaid** — `paid(digest)` is `false`; try it at `/pay/demo` |
+| Status | **PAID** — `paid(digest)` is `true` since 30 Nov 2026: the demo-004 invoice was paid live (tx [`0x2c42bb7d…`](https://explore.qore.network/tx/0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d), block 11010821, 0.01 QOR, one `Paid` event — row 9 in [Proof — genuine pays](#proof--genuine-pays-9)). The fixture in `apps/web/src/lib/signatureFixture.json` is still demo-004, so `/pay/demo` now shows the paid receipt; a fresh unpaid demo invoice (new orderId + nonce, merchant-signed) is needed before the next unpaid try — that needs the merchant key and is not done in this README round. |
 
 What `pay()` checks, in order (`contracts/TillmarkCheckout.sol`):
 
@@ -126,11 +126,11 @@ The first test merchant (`0x074aF037910ae6Cd708781DF7efcD84D4ED1Fd07`) was **ret
 are no longer trusted. The current merchant key lives only in the operator's
 environment, never in the repo. Full record: `docs/DEPLOY.md`.
 
-## Proof — genuine pays: 8
+## Proof — genuine pays: 9
 
 Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
-`paid(invoiceHash) == true`. All eight were re-checked from receipts and
-`eth_call` during this README's verification (chain head 10,991,301).
+`paid(invoiceHash) == true`. All nine were re-checked from receipts and
+`eth_call` during this README's verification (chain head 11,010,856).
 
 | # | Invoice | Tx | Block | Contract | `Paid` event invoiceHash |
 |---|---|---|---|---|---|
@@ -142,6 +142,7 @@ Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
 | 6 | demo-001 | [`0x604b6dbd…`](https://explore.qore.network/tx/0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e) | 10960770 | v2 | `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e` |
 | 7 | demo-002 | [`0xe3e6689c…`](https://explore.qore.network/tx/0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a) | 10964508 | v2 | `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635` |
 | 8 | demo-003 | [`0x2df33274…`](https://explore.qore.network/tx/0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9) | 10988242 | v2 | `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6` |
+| 9 | demo-004 | [`0x2c42bb7d…`](https://explore.qore.network/tx/0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d) | 11010821 | v2 | `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138` |
 
 Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`,
 `0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1`,
@@ -150,15 +151,18 @@ Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239
 `0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267`,
 `0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e`,
 `0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`,
-`0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9`.
+`0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9`,
+`0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d`.
 
 **Counts, stated exactly.** The live snapshot (`apps/web/public/snapshot.json`,
 captured 29 Nov 2026 20:25 UTC) records **7 paid / 18 refused / 7 signed** —
 that is 4 v1 pays + 3 v2 pays in `paid_txs`; demo-001's v2 pay (tx `0x604b6dbd…`,
-block 10960770) is recorded in `docs/DEPLOY.md` and in the indexer, not in the
-snapshot, making **8 genuine pays in total**. All 8 payers and merchants are
+block 10960770) is recorded in `docs/DEPLOY.md` and in the indexer, and
+demo-004's v2 pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov 2026) is recorded
+in the table above, making **9 genuine pays in total**. All 9 payers and merchants are
 team test runs (demo merchant + demo payer), **not outside users**. The
-indexer's `/api/paid` lists the 4 v2 pays (`paidCount: 4` at the last check).
+indexer's `/api/paid` lists the 5 v2 pays (`paidCount: 5` at the last check,
+30 Nov 2026, `lastScannedBlock` 11010848).
 
 Gas note (recorded, from the live runs in `docs/DEPLOY.md`): a `pay` call costs
 ~590k gas (`eth_estimateGas` 590,512–590,800). Diana receipt `gasUsed` is
@@ -235,7 +239,7 @@ short ID #B891).
 | ETH-003 | LOW | "Potential Overflow in Invoice Parsing" — unchecked arithmetic in `_parseNumber` / `_parseDecimalString` | **False positive.** Solidity 0.8.24 has checked arithmetic by default and there is **no `unchecked` block anywhere in the file** (verified by grep). `value = value * 10 + digit` **reverts** on overflow (panic) and fails closed — it never wraps silently. |
 | ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **False positive.** The loops are bounded by the calldata length and the gas limit, and the caller pays the gas — an oversized string only makes the caller's own transaction run out of gas and revert. There is no victim and no DoS on anyone else. |
 
-## Tests — re-run for this README, 29 Nov 2026
+## Tests — re-run for this README, 30 Nov 2026
 
 Every suite below was executed by hand for this README (not copied from an
 earlier report). Counts changed slightly from the previous run because the
@@ -245,20 +249,18 @@ came out.
 | Suite | Command | Result |
 |---|---|---|
 | Forge (contract, mock PQC precompiles) | `forge test` | **44/44 passed** |
-| Web (vitest) | `cd apps/web && npm run test` | **120/120 passed** (7 files) |
+| Web (vitest) | `cd apps/web && npm run test` | **135/135 passed** (9 files) |
 | Shared | `cd packages/shared && npm test` | **37/37 passed** |
 | Invoice server | `cd packages/server && npm test` | **14/14 passed** |
 | Indexer | `cd packages/indexer && npm test` | **6/6 passed** |
-| Playwright e2e | `cd apps/web && npx playwright test tests/e2e.spec.ts` | **23/25 passed — 2 failed** (see below) |
+| Playwright e2e | `cd apps/web && npx playwright test tests/e2e.spec.ts` | **31/31 passed** |
 | Playwright merchant | `cd apps/web && npx playwright test tests/merchant.spec.ts` | **6/6 passed** |
-| CLI | `cd packages/cli && npm test` | **Not run** — the suite hung for 6+ minutes with no output and was killed; it is not part of the release gate and needs investigation, not a claimed number. |
+| CLI | `cd packages/cli && npm test` | **12/12 passed** — re-run 30 Nov 2026; the suite no longer hangs (earlier 6+ minute hang was the live-network `status` check against a cold Render server). |
 
-**The 2 Playwright failures (open, fix in progress — do not quote the suite as green):**
+**The 2 Playwright failures from the 29 Nov round are FIXED (re-run 30 Nov 2026, 31/31 green):**
 
-1. `N-5: a stored failing broadcast still shows its full tx hash on a fresh load`
-   (`tests/e2e.spec.ts:77`)
-2. `dashboard sidebar is fixed: it never scrolls away and never covers content`
-   (`tests/e2e.spec.ts:344` — sidebar `position` is not `fixed`)
+1. `N-5: a stored failing broadcast still shows its full tx hash on a fresh load` — fixed.
+2. `dashboard sidebar is fixed: it never scrolls away and never covers content` — fixed by the tabbed-dashboard rebuild (the sidebar layout is gone; the suite grew from 25 to 31 tests with the dashboard-tab specs).
 
 The Forge mocks deserve one line: they accept **only** exact
 (pubkey, signature, message) triples from real ML-DSA-87 fixtures generated
@@ -271,9 +273,9 @@ check; the mocks only let the suite run off chain.
 | Claim | Status | Meaning |
 |---|---|---|
 | Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
-| Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 4`, `lastError: null`, `lastScannedBlock: 10991254` (29 Nov 21:30 UTC). |
-| Counts 7 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 20:25 UTC) + demo-001's pay in `docs/DEPLOY.md` = 8 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
-| demo-004 invoice | **DEMO** | A real signed invoice, unpaid, for anyone to try at `/pay/demo`. Merchant = payee (self-pay test). demo-003 was paid live (tx `0x2df33274…`, block 10988242) and now reads as paid/receipt — it is history, not the current demo. |
+| Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 5`, `lastError: null`, `lastScannedBlock: 11010848` (30 Nov 2026, 05:26 UTC). |
+| Counts 7 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 20:25 UTC) + demo-001's pay in `docs/DEPLOY.md` + demo-004's pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov 2026) = 9 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
+| demo-004 invoice | **PAID** | The current fixture in `apps/web/src/lib/signatureFixture.json` was paid live 30 Nov 2026 (tx `0x2c42bb7d…`, block 11010821); `paid(digest)` is now `true`. demo-003 was paid live (tx `0x2df33274…`, block 10988242) and is history, not the current demo. A fresh unpaid demo invoice needs merchant signing (not done in this round). |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
 | Harsh QA defects, 29 Nov 2026 (VM) | **17/21 FIXED, LIVE** | 21 defects counted (M13's "wall" does not exist in the shipped build — the Judges facts are labelled rows, not one paragraph). 17 fixed in the round and live on Vercel: H1+H2, M4, M6–M12, M14, L1–L6 (fix commits `3340bdf`, `bc625b4`, `78ed670`, `3609083`, `cc7a05d`). M2 judged a false positive (the phone mockup is illustrative, not a payment record); M1, M3, M5 were already fixed before the round. Suites re-run 29 Nov 2026: forge 44/44, web vitest 120/120. Full report: `~/workspace/qorechain-friend/harsh-qa-vm-2026-11-29-tillmark.md` (outside this repo). |
 | Outside users | **NONE YET** | All pays and refusals are team test runs. No outside payer or merchant has used Tillmark. |
@@ -333,15 +335,17 @@ server; a payer who pastes an address from an untrusted chat message.
 
 ## Screenshots
 
-Captured 30 Nov 2026 ~03:40 EET from the live site (`https://tillmark.vercel.app`)
-— no wallet was connected for any shot (nothing was approved or paid).
+Captured 30 Nov 2026 ~03:40 EET from the live site at capture time
+(`https://tillmark.vercel.app`) — no wallet was connected for any shot (nothing was approved or paid).
 1440×900 viewports, each tile one real screen, tightly cropped (the pay tile
 is cropped to the receipt itself). The landing's Diana block reads live from
 the RPC (block 11,001,468 at capture); the pay page's below-the-fold
-verification strip reads `paid()` live (demo-004 unpaid) and the check page's
+verification strip reads `paid()` live (demo-004 unpaid at capture — it has
+since been paid, tx `0x2c42bb7d…`, block 11010821) and the check page's
 demo digest resolves to "Unpaid on chain." live — both verified during
 capture. The `/app` tile shows the build live at capture (sidebar layout; the
-tabbed rebuild had not deployed yet). Re-capture: `node apps/web/shot-live.mjs`
+tabbed rebuild had not deployed yet — the live site is now
+<https://tillmark-v4.vercel.app> with tabs). Re-capture: `node apps/web/shot-live.mjs`
 (Chrome-for-Testing over CDP :9226, with live gates that fail the run if a
 read falls back to the snapshot), then convert the PNG tiles to WebP under
 180 KB each — see the script header — and remove the PNGs.
@@ -349,7 +353,7 @@ read falls back to the snapshot), then convert the PNG tiles to WebP under
 | Screenshot | What it proves |
 |---|---|
 | ![Landing hero](docs/screenshots/tile-hero.webp) | "Pay only the signed invoice." — the 4,627-byte ML-DSA-87 signature landscape, live from the Diana RPC |
-| ![demo-004 receipt](docs/screenshots/tile-pay.webp) | demo-004 receipt: ML-DSA-87 signed, 0.01 QOR, unpaid on chain |
+| ![demo-004 receipt](docs/screenshots/tile-pay.webp) | demo-004 receipt: ML-DSA-87 signed, 0.01 QOR, unpaid on chain at capture (03:40 EET — since paid live, tx `0x2c42bb7d…`, block 11010821) |
 | ![Verify a receipt](docs/screenshots/tile-check.webp) | `/check`: verify a receipt by tx hash, with the on-chain receipts list (2 pays · 18 refusals) |
 | ![Judges](docs/screenshots/tile-judges.webp) | `/judges`: verify in sixty seconds — five timed steps, no setup |
 | ![Merchant app](docs/screenshots/tile-app.webp) | `/app`: sign an invoice — checkout contract live, Diana block live, demo invoice signed |
@@ -388,6 +392,12 @@ Contract API for integrators: `CONTRACT_API.md`. Full deploy log:
 3. **The `/check` page copy says "until the indexer is live".** The indexer
    *is* live (`/health` verified for this README). That copy is stale and is
    being fixed separately; the README states the live state.
+4. **demo-004 was paid after the snapshot.** The 29 Nov snapshot (7 paid)
+   predates demo-004's live pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov
+   2026). The snapshot file is a dated capture and is left as-is; the README
+   counts 9 genuine pays in total and `scripts/verify-readme.mjs` checks the
+   demo-004 receipt and `paid()` state directly, so the drift cannot recur
+   silently.
 
 ## Repo map
 

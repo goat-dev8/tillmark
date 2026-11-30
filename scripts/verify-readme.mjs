@@ -26,9 +26,12 @@ const DEPLOY_TX = '0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8
 const DEPLOY_BLOCK = 10954801;
 const CODE_HASH = '0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9fefd3d';
 // demo-001's pay is recorded in docs/DEPLOY.md, not in snapshot paid_txs.
+// demo-004's pay (30 Nov 2026, block 11010821) is likewise recorded in the
+// README proof table, not in the 29 Nov snapshot.
 const DEMO001_TX = '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e';
+const DEMO004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
 const QCAI_URL = 'https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F';
-const SITE = 'https://tillmark.vercel.app';
+const SITE = 'https://tillmark-v4.vercel.app';
 const SERVER_HEALTH = 'https://tillmark-invoice-server.onrender.com/health';
 const INDEXER_HEALTH = 'https://tillmark-indexer.onrender.com/health';
 const INDEXER_PAID = 'https://tillmark-indexer.onrender.com/api/paid';
@@ -91,7 +94,7 @@ check('snapshot invoice count is 7', snapshot.invoices === 7 && snapshot.invoice
 
 // --- 5. Paid txs: receipt + Paid event + paid() ------------------------------
 const paidSel = ethers.keccak256(ethers.toUtf8Bytes('paid(bytes32)')).slice(0, 10);
-const allPaid = [...snapshot.paid_txs, DEMO001_TX];
+const allPaid = [...snapshot.paid_txs, DEMO001_TX, DEMO004_TX];
 for (const txHash of allPaid) {
   const rc = await rpc('eth_getTransactionReceipt', [txHash]);
   const okStatus = rc && parseInt(rc.status, 16) === 1;
@@ -167,6 +170,7 @@ for (const [name, needle] of [
   ['README names the deploy tx', DEPLOY_TX.toLowerCase()],
   ['README names the code hash', CODE_HASH.toLowerCase()],
   ['README links the QCAI report', 'QCAIA-1795976622010-1A4CCE5F'],
+  ['README names the demo-004 pay tx', DEMO004_TX.toLowerCase()],
   ['README states 7 paid / 18 refused', null],
   ['README has a Last verified line', 'Last verified:'],
 ]) {
