@@ -24,7 +24,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
-> **Last verified: 29 Nov 2026** (chain head 10,991,301 at verification time).
+> **Last verified: 30 Nov 2026** (chain head 11,001,585 at verification time).
 > Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
@@ -333,24 +333,26 @@ server; a payer who pastes an address from an untrusted chat message.
 
 ## Screenshots
 
-Captured 29 Nov 2026 ~23:22 EET from the live site (`https://tillmark.vercel.app`)
-— no wallet was connected for any shot (nothing was approved or paid). The
-landing's Diana block reads live from the RPC (block 10,990,935 at capture);
-the pay page's below-the-fold verification strip reads `paid()` live
-(demo-004 unpaid — visible in the pay shot, which is now a full 1920×1080
-viewport instead of the old 780px crop) and the check page's demo digest
-resolves to "Unpaid on chain." live. Re-capture: `node apps/web/shot-live.mjs`
+Captured 30 Nov 2026 ~03:40 EET from the live site (`https://tillmark.vercel.app`)
+— no wallet was connected for any shot (nothing was approved or paid).
+1440×900 viewports, each tile one real screen, tightly cropped (the pay tile
+is cropped to the receipt itself). The landing's Diana block reads live from
+the RPC (block 11,001,468 at capture); the pay page's below-the-fold
+verification strip reads `paid()` live (demo-004 unpaid) and the check page's
+demo digest resolves to "Unpaid on chain." live — both verified during
+capture. The `/app` tile shows the build live at capture (sidebar layout; the
+tabbed rebuild had not deployed yet). Re-capture: `node apps/web/shot-live.mjs`
 (Chrome-for-Testing over CDP :9226, with live gates that fail the run if a
-read falls back to the snapshot).
+read falls back to the snapshot), then convert the PNG tiles to WebP under
+180 KB each — see the script header — and remove the PNGs.
 
-| Shot | What it shows |
+| Screenshot | What it proves |
 |---|---|
-| ![Landing, desktop 1920px](docs/screenshots/landing-desktop.png) | Landing hero: "Pay only the signed invoice." + the 4,627-byte signature landscape |
-| ![Landing, mobile 390px](docs/screenshots/landing-mobile.png) | Landing hero on a 390px viewport |
-| ![Pay demo-004, desktop 1920px](docs/screenshots/pay-desktop.png) | `/pay/demo`: the receipt (merchant, payee, 0.01 QOR, order, expiry, nonce), raw canonical message, QR, and the DEMO-malware swap button |
-| ![Pay demo-004, mobile 390px](docs/screenshots/pay-mobile.png) | Same receipt on a 390px viewport |
-| ![Judges, desktop 1920px](docs/screenshots/judges-desktop.png) | `/judges`: verify in sixty seconds, with chain facts |
-| ![Check, desktop 1920px](docs/screenshots/check-desktop.png) | `/check`: verify a receipt by tx hash, with the on-chain receipts list |
+| ![Landing hero](docs/screenshots/tile-hero.webp) | "Pay only the signed invoice." — the 4,627-byte ML-DSA-87 signature landscape, live from the Diana RPC |
+| ![demo-004 receipt](docs/screenshots/tile-pay.webp) | demo-004 receipt: ML-DSA-87 signed, 0.01 QOR, unpaid on chain |
+| ![Verify a receipt](docs/screenshots/tile-check.webp) | `/check`: verify a receipt by tx hash, with the on-chain receipts list (2 pays · 18 refusals) |
+| ![Judges](docs/screenshots/tile-judges.webp) | `/judges`: verify in sixty seconds — five timed steps, no setup |
+| ![Merchant app](docs/screenshots/tile-app.webp) | `/app`: sign an invoice — checkout contract live, Diana block live, demo invoice signed |
 
 ## Run it yourself
 
