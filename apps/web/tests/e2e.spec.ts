@@ -195,25 +195,25 @@ test('receipt stats never flash 0: real values on first paint', async ({ page })
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const ledger = page.locator('.tm-ledger');
   await expect(ledger).toContainText('Invoices paid');
-  // snapshot values (6 paid / 18 refused / 6 signed) render immediately,
-  // so the first cell must already read 6 — never 0.
-  await expect(ledger.locator('> div').first()).toContainText('6');
+  // snapshot values (7 paid / 18 refused / 7 signed) render immediately,
+  // so the first cell must already read 7 — never 0.
+  await expect(ledger.locator('> div').first()).toContainText('7');
 });
 
-test('receipt stats are stable: first paint already shows 6 / 18 / 6', async ({ page }) => {
+test('receipt stats are stable: first paint already shows 7 / 18 / 7', async ({ page }) => {
   await page.goto('/?nolenis', { waitUntil: 'networkidle' });
   const ledger = page.locator('.tm-ledger');
   const cells = ledger.locator('> div strong');
   // N-2: the ledger sits below the fold, but the live snapshot values
   // must already be there before any scroll — never the stale fallback.
-  await expect(cells.nth(0)).toContainText('6');
+  await expect(cells.nth(0)).toContainText('7');
   await expect(cells.nth(1)).toContainText('18');
-  await expect(cells.nth(2)).toContainText('6');
+  await expect(cells.nth(2)).toContainText('7');
   // no drift after the snapshot fetch resolves and the live refetch runs
   await page.waitForTimeout(4000);
-  await expect(cells.nth(0)).toContainText('6');
+  await expect(cells.nth(0)).toContainText('7');
   await expect(cells.nth(1)).toContainText('18');
-  await expect(cells.nth(2)).toContainText('6');
+  await expect(cells.nth(2)).toContainText('7');
 });
 
 test('hero background is clean cream: no generated image, no splatter', async ({ page }) => {

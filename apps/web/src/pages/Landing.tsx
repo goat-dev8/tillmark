@@ -93,7 +93,7 @@ function Receipt() {
           <HeroDiagram />
         </div>
         <p className="tm-proofstrip" data-testid="proof-strip">
-          A paid receipt on Diana — the previous demo invoice (demo-002) was paid live: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a')} target="_blank" rel="noreferrer">0xe3e668…</a> · block 10,964,508 · Paid-event digest 0xa6e9d4… — that invoice is paid, so it can never be paid again. This demo invoice (demo-003) is fresh and unpaid — the button below pays it.
+          A paid receipt on Diana — the previous demo invoice (demo-003) was paid live: 0.01 QOR · tx <a className="tm-mono" href={explorerTx('0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9')} target="_blank" rel="noreferrer">0x2df33274…</a> · block 10,988,242 · Paid-event digest 0x8096087d… — that invoice is paid, so it can never be paid again. This demo invoice (demo-004) is fresh and unpaid — the button below pays it.
         </p>
       </div>
       <div className="tm-wrap">
@@ -142,13 +142,13 @@ function Receipt() {
           </Reveal>
           <Reveal className="tm-receipt__foot">
             <div className="tm-ledger">
-              {/* Fallbacks mirror public/snapshot.json (6/18/6 at capture) so
+              {/* Fallbacks mirror public/snapshot.json (7/18/7 at capture) so
                   even the pre-fetch paint shows the recorded counts; the
                   live snapshot replaces them on load, and Count now tracks
                   it before the ledger scrolls into view (N-2). */}
-              <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 6} /></strong></div>
+              <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 7} /></strong></div>
               <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 18} /></strong></div>
-              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 6} /></strong></div>
+              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 7} /></strong></div>
               <div className="tm-ledger__block"><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
               <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
             </div>
