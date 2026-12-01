@@ -292,7 +292,7 @@ export function PayPage() {
     // Local gates that need no gas: digest already verified against the QR
     // at parse time; now the merchant key and the signature presence.
     if (sigState !== 'ready' || !signature) {
-      setResult({ kind: 'refused', text: 'Not sent: no signature was found for this invoice. The merchant must publish the signature at the invoice URL before anyone can pay it.' });
+      setResult({ kind: 'refused', text: 'Not sent: no signature was found for this invoice. The merchant must publish the signature at the invoice URL before anyone can pay it — if it was published before, the invoice server may have restarted and lost it (its store is a file on an ephemeral disk); ask the merchant to sign and publish it again.' });
       return;
     }
     if (keyStatus.pending) {
