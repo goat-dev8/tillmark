@@ -9,7 +9,7 @@ ML-DSA-87 key signs every invoice, and `TillmarkCheckout` verifies the signature
 
 **Testnet only** — QoreChain Diana, EVM chain id 9800. Testnet QOR is not money.
 
-- **Live site:** <https://tillmark-v4.vercel.app> — landing, `/pay/demo` (demo-005),
+- **Live site:** <https://tillmark-app.vercel.app> — landing, `/pay/demo` (demo-005),
 - **Featured image (project page):** [`docs/cover.webp`](docs/cover.webp) — 2048×1152, the cover uploaded to build.qorechain.io.
   `/check` (verify a receipt), `/judges` (verify in sixty seconds)
 - **Live contract:** [`0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e`](https://explore.qore.network/address/0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e)
