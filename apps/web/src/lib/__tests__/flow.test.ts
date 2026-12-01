@@ -16,7 +16,7 @@ describe('computeFlowSteps', () => {
     expect(steps[2].tag).toBe('RECORDED');
     expect(steps[2].sub).toContain('4,627-byte ML-DSA-87 sig');
     expect(steps[3].tag).toBe('RECORDED');
-    expect(steps[3].sub).toContain('7 paid');
+    expect(steps[3].sub).toContain('9 paid');
   });
 
   it('connected visitor: create becomes current', () => {

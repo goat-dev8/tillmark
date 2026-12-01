@@ -83,7 +83,7 @@ export function computeFlowSteps({ connected, created, demoVerified, paidCount, 
           ? `${paidCount} paid on v2 · latest ${latestPaidTx ?? ''}`
           : paidCount === 0
             ? 'No v2 payment on chain yet'
-            : '7 paid · recorded snapshot 29 Nov 2026',
+            : '9 paid · recorded snapshot 1 Dec 2026',
       state: paidCount === 0 ? 'current' : 'done',
       tag: paidCount === null ? 'RECORDED' : 'LIVE',
       href: '#proof-band',

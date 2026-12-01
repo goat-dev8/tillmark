@@ -77,7 +77,7 @@ export async function fetchBlockNumberLive(): Promise<number | null> {
 
 /** Live v2 paid list from the indexer, or null when it does not answer.
  *  The indexer watches the v2 contract only, so this is the v2 paid
- *  count — the recorded snapshot (7 paid) covers v1 + v2. */
+ *  count — the recorded snapshot (9 paid) covers v1 + v2. */
 export async function fetchIndexerPaid(): Promise<IndexerPaid | null> {
   try {
     const [paidRes, healthRes] = await Promise.all([

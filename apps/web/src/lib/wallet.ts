@@ -41,10 +41,16 @@ export const NO_WALLET_ERROR =
  *  notification popup closed without resolving, leaving the request
  *  pending in the wallet's background; a page reload does not clear
  *  it). The connect call now times out, says so plainly, and leaves the
- *  button usable again — the same button is the retry. */
-export const CONNECT_TIMEOUT_MS = 20_000;
+ *  button usable again — the same button is the retry.
+ *  D2b (1 Dec 2026 walkthrough): a FRESH QoreX profile's first connect
+ *  timed out at the old 20 s — the approval sheet took >20 s to render
+ *  on cold start, then connected in <15 s on retry (warm sheet). 45 s
+ *  covers a cold first open while the cap still prevents hanging
+ *  forever; the button still shows the "sheet may take a moment" hint
+ *  while connecting. */
+export const CONNECT_TIMEOUT_MS = 45_000;
 export const CONNECT_TIMEOUT_MESSAGE =
-  'The wallet did not respond within 20 seconds — check the wallet popup (it may be behind this window), unlock your wallet if it is locked, then try again.';
+  'The wallet did not respond within 45 seconds — check the wallet popup (it may be behind this window), unlock your wallet if it is locked, then try again.';
 /** MetaMask code -32002, or the matching message: a request from an
  *  earlier click is still waiting in the wallet, so a new one is
  *  refused at once. The fix is in the wallet, not on this page — the

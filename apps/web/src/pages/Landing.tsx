@@ -88,7 +88,7 @@ function Receipt() {
         <div className="tm-browser">
           <div className="tm-browser__bar" aria-hidden="true">
             <span className="tm-browser__dot" /><span className="tm-browser__dot" /><span className="tm-browser__dot" />
-            <span className="tm-browser__url">tillmark.vercel.app — the checkout, live on this page</span>
+            <span className="tm-browser__url">tillmark-v4.vercel.app — the checkout, live on this page</span>
           </div>
           <HeroDiagram />
         </div>
@@ -142,17 +142,17 @@ function Receipt() {
           </Reveal>
           <Reveal className="tm-receipt__foot">
             <div className="tm-ledger">
-              {/* Fallbacks mirror public/snapshot.json (7/18/7 at capture) so
+              {/* Fallbacks mirror public/snapshot.json (9/18/9 at capture) so
                   even the pre-fetch paint shows the recorded counts; the
                   live snapshot replaces them on load, and Count now tracks
                   it before the ledger scrolls into view (N-2). */}
-              <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 7} /></strong></div>
+              <div><span>Invoices paid</span><strong><Count to={stats?.paid ?? 9} /></strong></div>
               <div><span>Swapped invoices refused</span><strong><Count to={stats?.refusals ?? 18} /></strong></div>
-              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 7} /></strong></div>
+              <div><span>Invoices signed</span><strong><Count to={stats?.invoices ?? 9} /></strong></div>
               <div className="tm-ledger__block"><span>Latest Diana block</span><strong>{chain.data ? <Count to={chain.data.block} /> : '—'}</strong>{chain.data ? <span className="tm-ledger__note">live from Diana RPC</span> : <Tag kind="RECORDED" title="RPC unreachable right now" />}</div>
               <div className="tm-ledger__src"><Tag kind={source === 'live' ? 'LIVE' : 'SNAPSHOT'} title={stats?.source} /></div>
             </div>
-            <p className="tm-receipt__note">Counts are from team test runs on Diana testnet, 29 Nov 2026 — not outside users. They are read from the recorded snapshot until the indexer is live; the snapshot file is <span className="tm-mono">public/snapshot.json</span>.</p>
+            <p className="tm-receipt__note">Counts are from team test runs on Diana testnet, 29 Nov–1 Dec 2026 — not outside users. They are read from the live indexer when it answers fresh (v2 pays), combined with the recorded v1 counts, and fall back to the recorded snapshot; the snapshot file is <span className="tm-mono">public/snapshot.json</span>.</p>
           </Reveal>
         </div>
         <p className="tm-receipt__cta"><Link className="tm-btn tm-btn--primary" to="/pay/demo"><span>Try the swap yourself</span></Link></p>

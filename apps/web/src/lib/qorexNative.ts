@@ -429,9 +429,18 @@ export async function signFreeProof(args: { evmChainId: number | null }): Promis
   const nonce = [...crypto.getRandomValues(new Uint8Array(8))]
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+  // D2b (1 Dec 2026): the domain in the signed message must be the site
+  // the user is actually on — the old hard-coded domain named a previous
+  // deployment while the live site is served from another host. No
+  // server in this repo verifies this message against a fixed domain
+  // (the proof is a UX step: QoreX shows the message, the user
+  // approves it); location.host is correct on every deployment. The
+  // fallback only fires outside a browser (unit tests); it names the
+  // live host.
+  const host = typeof location !== 'undefined' && location.host ? location.host : 'tillmark-v4.vercel.app';
   const message = [
     'Tillmark free proof',
-    'Sign in to tillmark.vercel.app',
+    `Sign in to ${host}`,
     `Address: ${key.bech32Address}`,
     `Nonce: ${nonce}`,
   ].join('\n');

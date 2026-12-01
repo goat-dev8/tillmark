@@ -17,8 +17,8 @@ describe('recorded snapshot consistency', () => {
     expect(s.refusals).toBe(s.refusal_txs.length);
     expect(s.invoices).toBe(s.invoice_hashes.length);
     expect(s.refusals).toBe(18);
-    expect(s.paid).toBe(7);
-    expect(s.invoices).toBe(7);
+    expect(s.paid).toBe(9);
+    expect(s.invoices).toBe(9);
   });
 
   it('every hash is a unique 0x 64-hex string', () => {
@@ -42,10 +42,11 @@ describe('recorded snapshot consistency', () => {
     // /check lists all five v2 genuine pays: the three in the snapshot
     // plus demo-001 (docs/DEPLOY.md) and demo-004 (paid 30 Nov 2026).
     // The four v1 pays are in the snapshot and docs/DEPLOY.md only.
+    // (Snapshot refreshed 1 Dec 2026: all five v2 pays are now in it.)
     const v2Pays = s.paid_txs.filter((h: string) =>
-      ['0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9'].includes(h),
+      ['0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267', '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9', '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e', '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d'].includes(h),
     );
-    expect(v2Pays).toHaveLength(3);
+    expect(v2Pays).toHaveLength(5);
     for (const h of v2Pays) expect(checkPage).toContain(h);
     expect(checkPage).toContain('0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e');
     expect(checkPage).toContain('0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d');

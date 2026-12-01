@@ -137,7 +137,7 @@ export function CheckPage() {
   return (
     <div className="tm-page" data-testid="check-page">
       <h1>Verify a receipt</h1>
-      <p className="tm-lead">Paste a transaction hash. Until the indexer is live, the demo invoice digest, demo-004's digest / payment tx and demo-003's digest / payment tx verify here.</p>
+      <p className="tm-lead">Paste a transaction hash. The indexer is live: the demo invoice digest, demo-004's digest / payment tx and demo-003's digest / payment tx verify here, and the receipts list below is the live on-chain count.</p>
       <form onSubmit={(e) => void verify(e)} className="tm-form tm-form--inline">
         <label>Transaction hash
           <input className="tm-mono" value={input} onChange={(e) => setInput(e.target.value)} placeholder="0x…" inputMode="text" autoComplete="off" aria-label="Transaction hash" />
@@ -174,7 +174,7 @@ export function CheckPage() {
       <p className="tm-form__note">The demo invoice digest, for copy-paste: <span className="tm-mono tm-break">{demoDigest}</span>{' '}
         <button type="button" className="tm-linklike" onClick={() => void copyDigest()}>{copied ? 'Copied ✓' : 'Copy digest'}</button></p>
       {error && <p className="tm-notice" role="alert">{error}</p>}
-      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest, demo-004's digest or payment tx, and demo-003's digest or payment tx verify here until the indexer is live.</p>}
+      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest, demo-004's digest or payment tx, and demo-003's digest or payment tx verify here.</p>}
       {hash && !digest && !notFound && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}
       {isDemo && matched === 'demo-004' && (
         <div data-testid="check-result">

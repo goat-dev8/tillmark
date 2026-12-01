@@ -155,19 +155,21 @@ Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239
 `0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d`.
 
 **Counts, stated exactly.** The live snapshot (`apps/web/public/snapshot.json`,
-captured 29 Nov 2026 20:25 UTC) records **7 paid / 18 refused / 7 signed** —
-that is 4 v1 pays + 3 v2 pays in `paid_txs`; demo-001's v2 pay (tx `0x604b6dbd…`,
-block 10960770) is recorded in `docs/DEPLOY.md` and in the indexer, and
-demo-004's v2 pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov 2026) is recorded
-in the table above, making **9 genuine pays in total**. All 9 payers and merchants are
+captured 1 Dec 2026 17:40 UTC) records **9 paid / 18 refused / 9 signed** —
+that is 4 v1 pays + 5 v2 pays in `paid_txs`, including demo-001's v2 pay (tx `0x604b6dbd…`,
+block 10960770) and demo-004's v2 pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov 2026),
+both receipts re-verified live 1 Dec 2026 (status 1). All 9 payers and merchants are
 team test runs (demo merchant + demo payer), **not outside users**. The
 indexer's `/api/paid` lists the 5 v2 pays (`paidCount: 5` at the last check,
-30 Nov 2026, `lastScannedBlock` 11010848).
+1 Dec 2026, `lastScannedBlock` 11099803); the landing page reads the live
+indexer count when it answers fresh and falls back to the snapshot otherwise.
 
-Gas note (recorded, from the live runs in `docs/DEPLOY.md`): a `pay` call costs
-~590k gas (`eth_estimateGas` 590,512–590,800). Diana receipt `gasUsed` is
-floored at 50% of the gas limit, so receipt gas figures are upper bounds when
-the limit was loose; the estimate is the tighter number.
+Gas note (recorded, from the live runs in `docs/DEPLOY.md`): a `pay` call on
+the live v2 contract costs ~611k gas (`eth_estimateGas` 611,067; receipt
+`gasUsed` 606,066 with a tight limit, ~617k with a loose limit). Diana receipt
+`gasUsed` is floored at 50% of the gas limit, so receipt gas figures are upper
+bounds when the limit was loose; the estimate is the tighter number. The
+superseded v1 contract cost ~590k (`eth_estimateGas` 590,512–590,800).
 
 ## Proof — refusals: 18
 
@@ -274,7 +276,7 @@ check; the mocks only let the suite run off chain.
 |---|---|---|
 | Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
 | Invoice server + indexer on Render | **LIVE** | `/health` checked: server `relayerConfigured: true`, checkout = v2 address; indexer `paidCount: 5`, `lastError: null`, `lastScannedBlock: 11010848` (30 Nov 2026, 05:26 UTC). |
-| Counts 7 paid / 18 refused | **RECORDED** | `apps/web/public/snapshot.json` (29 Nov 20:25 UTC) + demo-001's pay in `docs/DEPLOY.md` + demo-004's pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov 2026) = 9 pays total. Live chain counts replace the snapshot when the indexer is fully wired into the UI. |
+| Counts 9 paid / 18 refused | **LIVE + RECORDED** | `apps/web/public/snapshot.json` (1 Dec 2026 17:40 UTC, 9 pays: 4 v1 + 5 v2) + live indexer (`paidCount: 5` v2, 1 Dec 2026). Landing reads the indexer live when fresh, snapshot otherwise. |
 | demo-005 invoice | **UNPAID** | The current fixture in `apps/web/src/lib/signatureFixture.json` (order `demo-005`, digest `0x4688a70d…`); `paid(digest)` is `false`, verified on chain at generation (head 11011983, 30 Nov 2026), `Checkout.verify` valid=true. demo-004 was paid live 30 Nov 2026 (tx `0x2c42bb7d…`, block 11010821); `paid(digest)` is now `true` for it. demo-003 was paid live (tx `0x2df33274…`, block 10988242) and is history. |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
 | Harsh QA defects, 29 Nov 2026 (VM) | **17/21 FIXED, LIVE** | 21 defects counted (M13's "wall" does not exist in the shipped build — the Judges facts are labelled rows, not one paragraph). 17 fixed in the round and live on Vercel: H1+H2, M4, M6–M12, M14, L1–L6 (fix commits `3340bdf`, `bc625b4`, `78ed670`, `3609083`, `cc7a05d`). M2 judged a false positive (the phone mockup is illustrative, not a payment record); M1, M3, M5 were already fixed before the round. Suites re-run 29 Nov 2026: forge 44/44, web vitest 120/120. Full report: `~/workspace/qorechain-friend/harsh-qa-vm-2026-11-29-tillmark.md` (outside this repo). |
@@ -385,19 +387,21 @@ Contract API for integrators: `CONTRACT_API.md`. Full deploy log:
    (`paid()` returned `false` for `0x5599…`, `true` for `0x4078…`). Both files
    are corrected in this commit; `scripts/verify-readme.mjs` now checks every
    snapshot invoice hash against the `Paid` events so this cannot recur silently.
-2. **Snapshot vs indexer counts.** The snapshot says 7 paid; the indexer says
-   `paidCount: 4` (v2 only) and the true total is 8 pays including demo-001.
-   All three numbers are correct under different scopes — the README states the
-   scope of each instead of picking one.
-3. **The `/check` page copy says "until the indexer is live".** The indexer
-   *is* live (`/health` verified for this README). That copy is stale and is
-   being fixed separately; the README states the live state.
-4. **demo-004 was paid after the snapshot.** The 29 Nov snapshot (7 paid)
-   predates demo-004's live pay (tx `0x2c42bb7d…`, block 11010821, 30 Nov
-   2026). The snapshot file is a dated capture and is left as-is; the README
-   counts 9 genuine pays in total and `scripts/verify-readme.mjs` checks the
-   demo-004 receipt and `paid()` state directly, so the drift cannot recur
-   silently.
+2. **Snapshot vs indexer counts — RESOLVED 1 Dec 2026.** The snapshot now
+   says 9 paid (4 v1 + 5 v2, refreshed 1 Dec 2026 17:40 UTC); the indexer
+   says `paidCount: 5` (v2 only); the true total is 9 pays. The landing
+   page reads the indexer live when it answers fresh and falls back to
+   the snapshot otherwise, so the two can no longer disagree on the page.
+3. **The `/check` page copy said "until the indexer is live" — FIXED
+   1 Dec 2026.** The indexer *is* live (`/health` verified 1 Dec 2026:
+   `paidCount: 5`, `lastScannedBlock` 11099803). The copy now states
+   that, and the landing footer says the same.
+4. **demo-004 was paid after the 29 Nov snapshot — RESOLVED 1 Dec 2026.**
+   The snapshot is refreshed to 9 paid (demo-004's pay, tx `0x2c42bb7d…`,
+   block 11010821, and demo-001's pay, tx `0x604b6dbd…`, block 10960770,
+   are now in `paid_txs` with both receipts re-verified live 1 Dec 2026);
+   `scripts/verify-readme.mjs` still checks the demo-004 receipt and
+   `paid()` state directly, so the drift cannot recur silently.
 
 ## Repo map
 

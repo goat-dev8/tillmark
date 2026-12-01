@@ -49,9 +49,13 @@ export const SIGN_ARBITRARY_PREFIX = 'qorechain-msg-v1|qorechain-diana|';
 export const MERCHANT_REGISTRATION_VERSION = 'tillmark:merchant';
 /** Longest merchant name the registry accepts, in bytes. */
 export const MAX_MERCHANT_NAME_BYTES = 64;
-/** pay() costs ~611k gas on Diana; 500k runs out of gas before the revert
- *  reason (observed live). Estimate first, then estimate + 10%; this is
- *  only the fallback when estimation itself fails. */
+/** pay() on the live v2 contract costs ~611k gas estimated
+ *  (eth_estimateGas 611,067; receipts 606,066 with a tight limit,
+ *  ~617k with a loose limit under the 50% floor rule — the estimate is
+ *  the tighter number). The superseded v1 contract cost ~590k
+ *  (590,512–590,800). 500k runs out of gas before the revert reason
+ *  (observed live). Estimate first, then estimate + 10%; this is only
+ *  the fallback when estimation itself fails. */
 export const PAY_GAS_LIMIT_FALLBACK = 700_000;
 
 export const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
