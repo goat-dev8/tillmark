@@ -391,7 +391,7 @@ export function WalletConnect({ variant = 'full' }: {
         </div>
         {status === 'connecting' && (
           <p className="tm-form__note" data-testid="wallet-connect-slow-hint">
-            The wallet sheet can take a moment to open the first time — up to 45 seconds on a cold start. Leave this page open; the button stays usable if it times out.
+            The wallet sheet can take a moment to open the first time — up to 90 seconds on a cold start. Leave this page open; the button stays usable if it times out.
           </p>
         )}
         {variant === 'full' && wallet.preConnectWrongNetwork && <QorexSwitchSteps />}

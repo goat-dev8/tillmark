@@ -47,10 +47,16 @@ export const NO_WALLET_ERROR =
  *  on cold start, then connected in <15 s on retry (warm sheet). 45 s
  *  covers a cold first open while the cap still prevents hanging
  *  forever; the button still shows the "sheet may take a moment" hint
- *  while connecting. */
-export const CONNECT_TIMEOUT_MS = 45_000;
+ *  while connecting.
+ *  D2b (1 Dec 2026 re-test, main domain): a FIRST connect to a NEW
+ *  origin still exceeded 45 s on this cold VM profile — the sheet sat
+ *  on "Loading…" past the 45 s cap (the hint stayed visible the whole
+ *  time; the error was accurate and a retry connects once warm). 90 s
+ *  covers a cold first-origin open; the cap still prevents hanging
+ *  forever (the M14 failure it guards against hung for 40+ minutes). */
+export const CONNECT_TIMEOUT_MS = 90_000;
 export const CONNECT_TIMEOUT_MESSAGE =
-  'The wallet did not respond within 45 seconds — check the wallet popup (it may be behind this window), unlock your wallet if it is locked, then try again.';
+  'The wallet did not respond within 90 seconds — check the wallet popup (it may be behind this window), unlock your wallet if it is locked, then try again.';
 /** MetaMask code -32002, or the matching message: a request from an
  *  earlier click is still waiting in the wallet, so a new one is
  *  refused at once. The fix is in the wallet, not on this page — the
