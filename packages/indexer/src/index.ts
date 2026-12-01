@@ -20,7 +20,18 @@
  *
  * Testnet only (qorechain-diana, EVM chain id 9800). Testnet QOR is not money.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { CHAIN_ID } from "@tillmark/shared";
@@ -35,12 +46,62 @@ const DATA_DIR = process.env.TILLMARK_DATA_DIR ?? join(process.cwd(), "data");
 mkdirSync(DATA_DIR, { recursive: true });
 const stateFile = join(DATA_DIR, "indexer-state.json");
 
+/** Write `content` to `file` atomically: temp file + fsync + rename, so a
+ *  crash mid-write can never tear the live state file (audit §3 flaw). */
+function atomicWriteFile(file: string, content: string): void {
+  const tmp = `${file}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`;
+  try {
+    writeFileSync(tmp, content);
+    const fd = openSync(tmp, "r+");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, file);
+  } catch (e) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // best effort cleanup only
+    }
+    throw e;
+  }
+}
+
 function loadState(): PollerState {
   if (existsSync(stateFile)) {
     try {
-      return JSON.parse(readFileSync(stateFile, "utf8")) as PollerState;
-    } catch {
-      // fall through to fresh state
+      const parsed: unknown = JSON.parse(readFileSync(stateFile, "utf8"));
+      if (
+        parsed === null ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        typeof (parsed as PollerState).lastScannedBlock !== "number" ||
+        typeof (parsed as PollerState).paid !== "object" ||
+        (parsed as PollerState).paid === null
+      ) {
+        throw new Error("indexer-state.json has the wrong shape");
+      }
+      return parsed as PollerState;
+    } catch (e) {
+      // Corrupt state is quarantined and boot REFUSES to start from a
+      // fresh cursor: silently resetting to lastScannedBlock -1 re-scans
+      // from START_BLOCK and can silently miss history. The state is
+      // re-derivable from the chain, so an operator deletes the
+      // quarantine file and restarts to re-scan deliberately.
+      const quarantine = `${stateFile}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      try {
+        renameSync(stateFile, quarantine);
+      } catch {
+        // If even the quarantine rename fails, still refuse to start.
+      }
+      const message = e instanceof Error ? e.message : String(e);
+      console.error(
+        `[indexer] FATAL: ${stateFile} is corrupt (${message}). Quarantined as ${quarantine}. ` +
+          `Refusing to start with a fresh cursor — delete the quarantine file to re-scan from START_BLOCK deliberately, or restore it and restart.`,
+      );
+      throw new Error(`corrupt indexer state ${stateFile} quarantined as ${quarantine}: ${message}`);
     }
   }
   return { lastScannedBlock: -1, paid: {} };
@@ -51,7 +112,7 @@ let lastError: string | null = null;
 let lastScanAt: string | null = null;
 
 function persist(): void {
-  writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
+  atomicWriteFile(stateFile, JSON.stringify(state, null, 2) + "\n");
 }
 
 async function pollOnce(): Promise<void> {

@@ -128,7 +128,7 @@ const RATE_LIMIT_PER_MINUTE = (() => {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 60;
 })();
 
-const store = createStore(DATA_DIR);
+const store = await createStore(DATA_DIR);
 const startedAt = new Date().toISOString();
 
 /* ------------------------------------------------------------------ */
@@ -421,7 +421,8 @@ const server = createServer(async (req, res) => {
         service: "tillmark-invoice-server",
         network: "qorechain-diana",
         chainId: CHAIN_ID,
-        invoices: store.count(),
+        invoices: await store.count(),
+        storeBackend: store.backend,
         checkoutAddress: CHECKOUT_ADDRESS || null,
         // Boolean only: the key itself is never exposed, logged, or returned.
         relayerConfigured: RELAYER_PRIVATE_KEY.length > 0 && CHECKOUT_ADDRESS.length > 0,
@@ -613,7 +614,7 @@ const server = createServer(async (req, res) => {
         digest,
         createdAt: new Date().toISOString(),
       };
-      const existing = store.get(id);
+      const existing = await store.get(id);
       if (existing && existing.signature !== signature) {
         // Anti-squat recovery: a chain-verified submission replaces a
         // provided-key-only entry whose signature fails against the
@@ -626,7 +627,7 @@ const server = createServer(async (req, res) => {
             existing.signature,
           );
           if (!existingVerifiesOnChain) {
-            store.put(envelope);
+            await store.put(envelope);
             sendJson(res, 200, {
               id,
               url: `${PUBLIC_URL}/i/${id}`,
@@ -642,7 +643,7 @@ const server = createServer(async (req, res) => {
         sendJson(res, 409, { error: `invoice id ${id} already exists with a different signature` });
         return;
       }
-      store.put(envelope);
+      await store.put(envelope);
       sendJson(res, existing ? 200 : 201, {
         id,
         url: `${PUBLIC_URL}/i/${id}`,
@@ -656,7 +657,7 @@ const server = createServer(async (req, res) => {
 
     const shortMatch = /^\/i\/([0-9a-f]{16})$/.exec(path);
     if (req.method === "GET" && shortMatch) {
-      const envelope = store.get(shortMatch[1]);
+      const envelope = await store.get(shortMatch[1]);
       if (!envelope) {
         sendJson(res, 404, { error: `unknown invoice id: ${shortMatch[1]}` });
         return;
@@ -667,7 +668,7 @@ const server = createServer(async (req, res) => {
 
     const statusMatch = /^\/api\/invoices\/([0-9a-f]{16})\/status$/.exec(path);
     if (req.method === "GET" && statusMatch) {
-      const envelope = store.get(statusMatch[1]);
+      const envelope = await store.get(statusMatch[1]);
       if (!envelope) {
         sendJson(res, 404, { error: `unknown invoice id: ${statusMatch[1]}` });
         return;
@@ -761,7 +762,7 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`tillmark invoice server listening on :${PORT} (public URL ${PUBLIC_URL})`);
-  console.log(`data dir: ${DATA_DIR}; indexer: ${INDEXER_URL}; checkout: ${CHECKOUT_ADDRESS || "(not set)"}`);
+  console.log(`data dir: ${DATA_DIR}; invoice store: ${store.backend}; indexer: ${INDEXER_URL}; checkout: ${CHECKOUT_ADDRESS || "(not set)"}`);
   console.log(`merchant relayer: ${RELAYER_PRIVATE_KEY && CHECKOUT_ADDRESS ? "configured" : "NOT configured (RELAYER_PRIVATE_KEY / CHECKOUT_ADDRESS missing)"}`);
   console.log(`rate limit: ${RATE_LIMIT_PER_MINUTE}/min per client; invoice body cap: ${MAX_INVOICE_BODY_BYTES} bytes`);
   console.log("Testnet only (qorechain-diana). Testnet QOR is not money.");
