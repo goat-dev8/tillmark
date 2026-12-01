@@ -342,6 +342,12 @@ export function PayPage() {
         ['Signature', 'fetched for this invoice (4,627 bytes)'],
         ['Digest', shortHash(tampered ? shownDigest! : digest)],
         ['Payer', payerLabel],
+        // D2b (1 Dec 2026 walkthrough): a fresh QoreX-only payer connects
+        // fine and then hits "QoreX refused: only accounts imported from
+        // MetaMask (coin type 60) can send" at Confirm — QoreX sends on
+        // the EVM lane only from a MetaMask-imported coin-60 account. Say
+        // so BEFORE the user confirms, not only in the refusal after it.
+        ['Wallet note', 'QoreX sends on the EVM lane only from a coin-60 account imported from MetaMask. An EVM account created inside QoreX connects but cannot send — import the same phrase into MetaMask first, or pay from MetaMask.'],
         ...(tampered ? [['Warning', 'PAYEE SWAPPED — this broadcast WILL revert on chain and still cost gas. That is the point: the refusal happens on chain, with a real failing tx hash.']] as [string, string][] : []),
       ],
       raw: buildCanonicalMessage(shownBody),

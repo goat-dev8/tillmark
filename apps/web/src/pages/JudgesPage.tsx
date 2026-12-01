@@ -50,7 +50,7 @@ export function JudgesPage() {
           },
           {
             label: 'Limits',
-            value: 'Paying needs a funded wallet on Diana (chain 9800). An account with a registered PQ key pays through an open EVM window; an account with no registered PQ key pays with a plain EVM transaction — no window needed. Counts are team test runs.',
+            value: 'Paying needs a funded wallet on Diana (chain 9800). An account with a registered PQ key pays through an open EVM window; an account with no registered PQ key pays with a plain EVM transaction — no window needed. QoreX sends on the EVM lane only from a coin-60 account imported from MetaMask — an EVM account created inside QoreX connects but cannot send; import the same phrase into MetaMask first, or pay from MetaMask. Counts are team test runs.',
           },
         ]}
       />

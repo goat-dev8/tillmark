@@ -88,7 +88,7 @@ function Receipt() {
         <div className="tm-browser">
           <div className="tm-browser__bar" aria-hidden="true">
             <span className="tm-browser__dot" /><span className="tm-browser__dot" /><span className="tm-browser__dot" />
-            <span className="tm-browser__url">tillmark-v4.vercel.app — the checkout, live on this page</span>
+            <span className="tm-browser__url">{location.host} — the checkout, live on this page</span>
           </div>
           <HeroDiagram />
         </div>
