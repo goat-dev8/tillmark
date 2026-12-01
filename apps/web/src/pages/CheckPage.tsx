@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { CONTRACT_ADDRESS, DEMO_003_BLOCK, DEMO_003_DIGEST, DEMO_003_TX, DEMO_004_BLOCK, DEMO_004_DIGEST, DEMO_004_TX, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, fetchPaidOnChain, shortHash } from '../lib/chain';
+import { CONTRACT_ADDRESS, DEMO_003_BLOCK, DEMO_003_DIGEST, DEMO_003_TX, DEMO_004_BLOCK, DEMO_004_DIGEST, DEMO_004_TX, DEMO_005_BLOCK, DEMO_005_DIGEST, DEMO_005_TX, DEMO_DIGEST, DEMO_INVOICE, DEMO_SIGNATURE_HEX, HASH_RE, explorerAddress, explorerTx, fetchPaidOnChain, shortHash } from '../lib/chain';
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { FactList } from '../components/bits';
 
@@ -71,7 +71,10 @@ export function CheckPage() {
   // current fixture digest, so a judge pasting demo-004's hash got
   // "No receipt matches" although the chain says paid() = true (T-3
   // covered demo-003 the same way). demo-003 keeps verifying too.
-  const [matched, setMatched] = useState<'demo' | 'demo-003' | 'demo-004' | null>(null);
+  // demo-005 (tx 0xff3a3957…, block 11108747, paid live 1 Dec 2026)
+  // was wired the same way: its digest and payment tx verify here,
+  // with paid() read live for its digest.
+  const [matched, setMatched] = useState<'demo' | 'demo-003' | 'demo-004' | 'demo-005' | null>(null);
   const [demo003Paid, setDemo003Paid] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +89,14 @@ export function CheckPage() {
     fetchPaidOnChain(DEMO_004_DIGEST)
       .then((p) => { if (!cancelled) setDemo004Paid(p); })
       .catch(() => { if (!cancelled) setDemo004Paid(null); });
+    return () => { cancelled = true; };
+  }, []);
+  const [demo005Paid, setDemo005Paid] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPaidOnChain(DEMO_005_DIGEST)
+      .then((p) => { if (!cancelled) setDemo005Paid(p); })
+      .catch(() => { if (!cancelled) setDemo005Paid(null); });
     return () => { cancelled = true; };
   }, []);
 
@@ -109,11 +120,13 @@ export function CheckPage() {
     setBusy(true);
     // The demo invoice's message digest is the verifiable artefact until the
     // indexer serves real receipts. Only the demo digest matches — plus
-    // demo-004's digest and its payment tx, and demo-003's digest and
-    // its payment tx (T-3): demo-004 and demo-003 were both paid live,
-    // so their hashes must verify as Paid, not "No receipt matches".
+    // demo-004's digest and its payment tx, demo-005's digest and its
+    // payment tx, and demo-003's digest and its payment tx (T-3):
+    // demo-004, demo-005 and demo-003 were all paid live, so their
+    // hashes must verify as Paid, not "No receipt matches".
     if (value === demoDigest.toLowerCase()) { setDigest(demoDigest); setMatched('demo'); }
     else if (value === DEMO_004_DIGEST.toLowerCase() || value === DEMO_004_TX.toLowerCase()) { setDigest(DEMO_004_DIGEST); setMatched('demo-004'); }
+    else if (value === DEMO_005_DIGEST.toLowerCase() || value === DEMO_005_TX.toLowerCase()) { setDigest(DEMO_005_DIGEST); setMatched('demo-005'); }
     else if (value === DEMO_003_DIGEST.toLowerCase() || value === DEMO_003_TX.toLowerCase()) { setDigest(DEMO_003_DIGEST); setMatched('demo-003'); }
     else setNotFound(true);
     setBusy(false);
@@ -134,18 +147,23 @@ export function CheckPage() {
     verify(undefined, DEMO_004_TX);
   }
 
+  function tryDemo005() {
+    setInput(DEMO_005_TX);
+    verify(undefined, DEMO_005_TX);
+  }
+
   const isDemo = digest !== null;
   return (
     <div className="tm-page" data-testid="check-page">
       <h1>Verify a receipt</h1>
-      <p className="tm-lead">Paste a transaction hash. The indexer is live: the demo invoice digest, demo-004's digest / payment tx and demo-003's digest / payment tx verify here, and the receipts list below is the live on-chain count.</p>
+      <p className="tm-lead">Paste a transaction hash. The indexer is live: the demo invoice digest, demo-005's digest / payment tx, demo-004's digest / payment tx and demo-003's digest / payment tx verify here, and the receipts list below is the live on-chain count.</p>
       <form onSubmit={(e) => void verify(e)} className="tm-form tm-form--inline">
         <label>Transaction hash
           <input className="tm-mono" value={input} onChange={(e) => setInput(e.target.value)} placeholder="0x…" inputMode="text" autoComplete="off" aria-label="Transaction hash" />
         </label>
         <button className="tm-btn tm-btn--primary" type="submit" disabled={busy}><span>{busy ? 'Checking…' : 'Verify hash'}</span></button>
       </form>
-      <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo}>Try the demo invoice digest</button> — the one hash this page can verify today. Or <button type="button" className="tm-linklike" onClick={tryDemo004}>try demo-004's payment tx</button> — the previous demo fixture, paid live. Or <button type="button" className="tm-linklike" onClick={tryDemo003}>try demo-003's payment tx</button> — the demo fixture before that, paid live.</p>
+      <p className="tm-form__note">No hash handy? <button type="button" className="tm-linklike" onClick={tryDemo}>Try the demo invoice digest</button> — the one hash this page can verify today. Or <button type="button" className="tm-linklike" onClick={tryDemo005}>try demo-005's payment tx</button> — the previous demo fixture, paid live. Or <button type="button" className="tm-linklike" onClick={tryDemo004}>try demo-004's payment tx</button> — the demo fixture before that, paid live. Or <button type="button" className="tm-linklike" onClick={tryDemo003}>try demo-003's payment tx</button> — the demo fixture before that, paid live.</p>
       <h2>How verification works</h2>
       <ol className="tm-steps">
         <li><strong>Digest.</strong> The invoice digest is keccak256 of the canonical message (<span className="tm-mono">tillmark-invoice-v1|qorechain-diana|…</span>). The contract hashes the same bytes — a different body can never produce the same digest.</li>
@@ -175,7 +193,7 @@ export function CheckPage() {
       <p className="tm-form__note">The demo invoice digest, for copy-paste: <span className="tm-mono tm-break">{demoDigest}</span>{' '}
         <button type="button" className="tm-linklike" onClick={() => void copyDigest()}>{copied ? 'Copied ✓' : 'Copy digest'}</button></p>
       {error && <p className="tm-notice" role="alert">{error}</p>}
-      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest, demo-004's digest or payment tx, and demo-003's digest or payment tx verify here.</p>}
+      {notFound && <p className="tm-notice" role="alert">No receipt matches this hash. Only the demo invoice digest, demo-005's digest or payment tx, demo-004's digest or payment tx, and demo-003's digest or payment tx verify here.</p>}
       {hash && !digest && !notFound && <p>Checking <span className="tm-mono">{shortHash(hash)}</span>… <a href={explorerTx(hash)} target="_blank" rel="noreferrer">Open in explorer</a></p>}
       {isDemo && matched === 'demo-004' && (
         <div data-testid="check-result">
@@ -210,6 +228,41 @@ export function CheckPage() {
           />
           {demo004Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-004 was the previous demo fixture; the current unpaid fixture is demo-006.</p>}
           <p><a href={explorerTx(DEMO_004_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
+        </div>
+      )}
+      {isDemo && matched === 'demo-005' && (
+        <div data-testid="check-result">
+          <p>demo-005 — the previous demo invoice, paid live on Diana (1 Dec 2026). Its message digest is keccak256 of its canonical message:</p>
+          <FactList
+            rows={[
+              {
+                label: 'Digest',
+                value: <span className="tm-mono tm-break">{digest}</span>,
+                chip: { text: 'Matched', tone: 'ok' },
+              },
+              {
+                label: 'Payment tx',
+                value: (<a className="tm-mono tm-break" href={explorerTx(DEMO_005_TX)} target="_blank" rel="noreferrer">{DEMO_005_TX}</a>),
+                chip: { text: 'On chain', tone: 'recorded' },
+              },
+              {
+                label: 'Block',
+                value: DEMO_005_BLOCK.toLocaleString(),
+                chip: { text: 'On chain', tone: 'recorded' },
+              },
+              {
+                label: 'Status',
+                value: demo005Paid === true ? 'Paid on chain — paid() is true for its digest.' : demo005Paid === false ? 'Unpaid on chain.' : 'Reading paid() from the chain…',
+                chip: demo005Paid === true
+                  ? { text: 'Paid', tone: 'ok' }
+                  : demo005Paid === false
+                    ? { text: 'Unpaid', tone: 'muted' }
+                    : { text: 'Checking', tone: 'muted' },
+              },
+            ]}
+          />
+          {demo005Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-005 was the previous demo fixture; the current unpaid fixture is demo-006.</p>}
+          <p><a href={explorerTx(DEMO_005_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
         </div>
       )}
       {isDemo && matched === 'demo-003' && (

@@ -423,6 +423,20 @@ export const DEMO_004_DIGEST = '0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b2
 export const DEMO_004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
 export const DEMO_004_BLOCK = 11010821;
 
+/** demo-005 — the previous hero fixture, paid live 1 Dec 2026
+ *  (tx 0xff3a3957…, block 11108747, Paid event, gasUsed 616,454,
+ *  payer 0x62730609…). It is history now; the hero fixture is
+ *  demo-006. The verifier (/check) recognises demo-005's digest and
+ *  its payment tx and reads paid() live for its digest, and /check
+ *  lists its receipt. It was paid by the funding executor's
+ *  MetaMask-import proof run — the pay that proved an imported
+ *  MetaMask-origin account can send EVM txs via QoreX.
+ *  Digest verified live against the v2 contract 1 Dec 2026:
+ *  paid(0x4688a70d…) = true; receipt status 1, 1 Paid log. */
+export const DEMO_005_DIGEST = '0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781';
+export const DEMO_005_TX = '0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903';
+export const DEMO_005_BLOCK = 11108747;
+
 /** demo-003 — the hero fixture before demo-004, paid live via QoreX
  *  29 Nov 2026 (tx 0x2df33274…, block 10988242, Paid event,
  *  gasUsed 616,658). The verifier (/check) recognises demo-003's
