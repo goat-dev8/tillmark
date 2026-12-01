@@ -7,6 +7,14 @@ services:
     env: docker
     dockerfilePath: ./packages/server/Dockerfile
     plan: starter
+    # Persistent disk (1 Dec 2026, F17): ./data/invoices.json is the
+    # invoice store (TILLMARK_DATA_DIR, default ./data; Docker WORKDIR
+    # /app). A Render restart wiped it 18:10 UTC (invoices: 0); starter
+    # plan alone does NOT persist the disk. Mount at /app/data.
+    disk:
+      name: tillmark-invoice-data
+      mountPath: /app/data
+      sizeGB: 1
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -59,6 +67,15 @@ services:
     buildCommand: npm ci --include=dev && npm run build --workspace=@tillmark/shared && npm run build --workspace=@tillmark/indexer
     startCommand: node packages/indexer/dist/index.js
     plan: starter
+    # Persistent disk (1 Dec 2026, F17 — same failure mode as the invoice
+    # server): ./data/indexer-state.json holds lastScannedBlock + the paid
+    # set; without a disk a restart re-scans from START_BLOCK. Native
+    # service cwd is the repo root (/opt/render/project/src), so the
+    # default ./data resolves to the mount path below.
+    disk:
+      name: tillmark-indexer-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
