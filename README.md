@@ -346,8 +346,8 @@ verification strip reads `paid()` live (demo-004 unpaid at capture — it has
 since been paid, tx `0x2c42bb7d…`, block 11010821) and the check page's
 demo digest resolves to "Unpaid on chain." live — both verified during
 capture. The `/app` tile shows the build live at capture (sidebar layout; the
-tabbed rebuild had not deployed yet — the live site is now
-<https://tillmark-v4.vercel.app> with tabs). Re-capture: `node apps/web/shot-live.mjs`
+tabbed rebuild had not deployed yet — it is now live on the main domain,
+see the live-site link above). Re-capture: `node apps/web/shot-live.mjs`
 (Chrome-for-Testing over CDP :9226, with live gates that fail the run if a
 read falls back to the snapshot), then convert the PNG tiles to WebP under
 180 KB each — see the script header — and remove the PNGs.
