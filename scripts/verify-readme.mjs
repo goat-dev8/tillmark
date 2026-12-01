@@ -33,7 +33,7 @@ const DEMO004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea945
 // The current unpaid hero fixture (demo-005, generated 30 Nov 2026).
 const DEMO005_DIGEST = '0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781';
 const QCAI_URL = 'https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F';
-const SITE = 'https://tillmark-v4.vercel.app';
+const SITE = 'https://tillmark-app.vercel.app';
 const SERVER_HEALTH = 'https://tillmark-invoice-server.onrender.com/health';
 const INDEXER_HEALTH = 'https://tillmark-indexer.onrender.com/health';
 const INDEXER_PAID = 'https://tillmark-indexer.onrender.com/api/paid';

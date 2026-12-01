@@ -437,7 +437,7 @@ export async function signFreeProof(args: { evmChainId: number | null }): Promis
   // approves it); location.host is correct on every deployment. The
   // fallback only fires outside a browser (unit tests); it names the
   // live host.
-  const host = typeof location !== 'undefined' && location.host ? location.host : 'tillmark-v4.vercel.app';
+  const host = typeof location !== 'undefined' && location.host ? location.host : 'tillmark-app.vercel.app';
   const message = [
     'Tillmark free proof',
     `Sign in to ${host}`,
