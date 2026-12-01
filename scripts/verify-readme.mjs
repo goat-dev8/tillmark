@@ -30,8 +30,10 @@ const CODE_HASH = '0xd1276827492feb1d73c3b805cce5340578937f930e4e94ec99555d91e9f
 // README proof table, not in the 29 Nov snapshot.
 const DEMO001_TX = '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e';
 const DEMO004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
-// The current unpaid hero fixture (demo-005, generated 30 Nov 2026).
-const DEMO005_DIGEST = '0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781';
+const DEMO005_TX = '0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903';
+// The current unpaid hero fixture (demo-006, generated 1 Dec 2026).
+// demo-005 was paid live 1 Dec 2026 (tx above, block 11108747).
+const DEMO006_DIGEST = '0xedef466c58b7a2ef87c12494a8474fd4422b0e0d290e07dbbc7971c6141dc404';
 const QCAI_URL = 'https://dashboard.qorechain.io/audits/QCAIA-1795976622010-1A4CCE5F';
 const SITE = 'https://tillmark-app.vercel.app';
 const SERVER_HEALTH = 'https://tillmark-invoice-server.onrender.com/health';
@@ -96,7 +98,7 @@ check('snapshot invoice count is 9', snapshot.invoices === 9 && snapshot.invoice
 
 // --- 5. Paid txs: receipt + Paid event + paid() ------------------------------
 const paidSel = ethers.keccak256(ethers.toUtf8Bytes('paid(bytes32)')).slice(0, 10);
-const allPaid = [...new Set([...snapshot.paid_txs, DEMO001_TX, DEMO004_TX])];
+const allPaid = [...new Set([...snapshot.paid_txs, DEMO001_TX, DEMO004_TX, DEMO005_TX])];
 for (const txHash of allPaid) {
   const rc = await rpc('eth_getTransactionReceipt', [txHash]);
   const okStatus = rc && parseInt(rc.status, 16) === 1;
@@ -166,16 +168,16 @@ for (const txHash of snapshot.refusal_txs) {
   }
 }
 
-// --- 8b. Current demo fixture is demo-005, unpaid -------------------------
+// --- 8b. Current demo fixture is demo-006, unpaid -------------------------
 {
   const fixture = JSON.parse(readFileSync(path.join(ROOT, 'apps/web/src/lib/signatureFixture.json'), 'utf8'));
-  check('fixture orderId is demo-005', fixture.orderId === 'demo-005', fixture.orderId);
-  check('fixture digest matches the recorded demo-005 digest', (fixture.digest || '').toLowerCase() === DEMO005_DIGEST, fixture.digest);
-  check('fixture digest is keccak256 of its canonical message', ethers.keccak256(ethers.toUtf8Bytes(fixture.message)) === DEMO005_DIGEST);
-  check('fixture orderIdHash is keccak256("demo-005")', fixture.orderIdHash.toLowerCase() === ethers.keccak256(ethers.toUtf8Bytes('demo-005')));
-  const paidRes = await rpc('eth_call', [{ to: V2, data: paidSel + DEMO005_DIGEST.slice(2) }, 'latest']);
-  check('demo-005 paid(digest) is false (fresh unpaid fixture)', BigInt(paidRes) === 0n, paidRes);
-  check('README names the demo-005 digest', readme.toLowerCase().includes(DEMO005_DIGEST));
+  check('fixture orderId is demo-006', fixture.orderId === 'demo-006', fixture.orderId);
+  check('fixture digest matches the recorded demo-006 digest', (fixture.digest || '').toLowerCase() === DEMO006_DIGEST, fixture.digest);
+  check('fixture digest is keccak256 of its canonical message', ethers.keccak256(ethers.toUtf8Bytes(fixture.message)) === DEMO006_DIGEST);
+  check('fixture orderIdHash is keccak256("demo-006")', fixture.orderIdHash.toLowerCase() === ethers.keccak256(ethers.toUtf8Bytes('demo-006')));
+  const paidRes = await rpc('eth_call', [{ to: V2, data: paidSel + DEMO006_DIGEST.slice(2) }, 'latest']);
+  check('demo-006 paid(digest) is false (fresh unpaid fixture)', BigInt(paidRes) === 0n, paidRes);
+  check('README names the demo-006 digest', readme.toLowerCase().includes(DEMO006_DIGEST));
 }
 
 // --- 9. README carries the verified facts --------------------------------------
@@ -185,6 +187,7 @@ for (const [name, needle] of [
   ['README names the code hash', CODE_HASH.toLowerCase()],
   ['README links the QCAI report', 'QCAIA-1795976622010-1A4CCE5F'],
   ['README names the demo-004 pay tx', DEMO004_TX.toLowerCase()],
+  ['README names the demo-005 pay tx', DEMO005_TX.toLowerCase()],
   ['README states 9 paid / 18 refused', null],
   ['README has a Last verified line', 'Last verified:'],
 ]) {

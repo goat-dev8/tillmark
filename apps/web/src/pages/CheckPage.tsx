@@ -4,23 +4,24 @@ import { CONTRACT_ADDRESS, DEMO_003_BLOCK, DEMO_003_DIGEST, DEMO_003_TX, DEMO_00
 import { InvoiceReceipt } from '../components/InvoiceReceipt';
 import { FactList } from '../components/bits';
 
-/** Live receipts from the v2 contract's own test run (29–30 Nov 2026,
+/** Live receipts from the v2 contract's own test run (29 Nov–1 Dec 2026,
  *  docs/DEPLOY.md) — team test runs, not outside users.
- *  5 genuine pays + 18 refusal receipts = 23 rows. The snapshot
+ *  6 genuine pays + 18 refusal receipts = 24 rows. The snapshot
  *  (7 paid / 18 refused / 7 signed, 29 Nov 2026) counts 4 v1 pays +
- *  3 v2 pays in `paid_txs`; demo-001's v2 pay and demo-004's v2 pay
- *  are recorded in docs/DEPLOY.md and the README proof table, making
- *  9 genuine pays in total (4 v1 + 5 v2). The four v1 pays are
- *  not listed here as rows — the snapshot counts them; this page lists
- *  all five v2 pays. Every refusal below was re-checked on chain
- *  (status 0) when the snapshot was updated from 14 to 18 on 29 Nov
- *  2026: the four demo-002 tampers were missing from the snapshot
- *  although they were already listed here, and the ten v1 refusals
- *  plus the v2 SHA-256 binding refusal were missing from this page
- *  although they were already in the snapshot. Both lists now carry
- *  the same 18. */
+ *  3 v2 pays in `paid_txs`; demo-001's v2 pay, demo-004's v2 pay and
+ *  demo-005's v2 pay are recorded in docs/DEPLOY.md and the README
+ *  proof table, making 10 genuine pays in total (4 v1 + 6 v2). The
+ *  four v1 pays are not listed here as rows — the snapshot counts
+ *  them; this page lists all six v2 pays. Every refusal below was
+ *  re-checked on chain (status 0) when the snapshot was updated from
+ *  14 to 18 on 29 Nov 2026: the four demo-002 tampers were missing
+ *  from the snapshot although they were already listed here, and the
+ *  ten v1 refusals plus the v2 SHA-256 binding refusal were missing
+ *  from this page although they were already in the snapshot. Both
+ *  lists now carry the same 18. */
 const LIVE_RECEIPTS: { label: string; tx: string; block: number; outcome: string }[] = [
   { label: 'Genuine pay — demo invoice (demo-004), 0.01 QOR, paid() = true', tx: '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d', block: 11010821, outcome: 'Paid · status 1' },
+  { label: 'Genuine pay — demo invoice (demo-005), 0.01 QOR, paid() = true', tx: '0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903', block: 11108747, outcome: 'Paid · status 1' },
   { label: 'Genuine pay — demo invoice (demo-001), 0.01 QOR, paid() = true', tx: '0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e', block: 10960770, outcome: 'Paid · status 1' },
   { label: 'Genuine pay — demo invoice (demo-002), 0.01 QOR, paid() = true', tx: '0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a', block: 10964508, outcome: 'Paid · status 1' },
   { label: 'Genuine pay — demo invoice (demo-003), 0.01 QOR, paid() = true', tx: '0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9', block: 10988242, outcome: 'Paid · status 1' },
@@ -161,7 +162,7 @@ export function CheckPage() {
           },
           {
             label: 'Counts',
-            value: '5 pays · 18 refusals — 9 genuine pays in total (4 on v1 + 5 on v2, all five v2 pays listed below; the four v1 pays are counted in the recorded snapshot, not listed here).',
+            value: '6 pays · 18 refusals — 10 genuine pays in total (4 on v1 + 6 on v2, all six v2 pays listed below; the four v1 pays are counted in the recorded snapshot, not listed here).',
             chip: { text: 'On chain', tone: 'recorded' },
           },
         ]}
@@ -207,7 +208,7 @@ export function CheckPage() {
               },
             ]}
           />
-          {demo004Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-004 was the previous demo fixture; the current unpaid fixture is demo-005.</p>}
+          {demo004Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-004 was the previous demo fixture; the current unpaid fixture is demo-006.</p>}
           <p><a href={explorerTx(DEMO_004_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
         </div>
       )}
@@ -242,7 +243,7 @@ export function CheckPage() {
               },
             ]}
           />
-          {demo003Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-003 was the demo fixture before demo-004 (also paid live, 30 Nov 2026); the current unpaid fixture is demo-005.</p>}
+          {demo003Paid === true && <p className="tm-notice" role="status">Already paid on chain — paid() is true for its digest. demo-003 was the demo fixture before demo-004 (also paid live, 30 Nov 2026); the current unpaid fixture is demo-006.</p>}
           <p><a href={explorerTx(DEMO_003_TX)} target="_blank" rel="noreferrer">Open the payment transaction in the explorer</a> — the Paid event for this digest is in its logs.</p>
         </div>
       )}

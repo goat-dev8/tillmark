@@ -71,6 +71,39 @@ via **QoreX** (EIP-6963, same payer `0xB9c49f02…` as demo-003):
   (head 11011983). demo-005 is the current hero fixture; demo-004 now
   reads as paid/receipt. Genuine pays total **9** (v1 x4 + v2 x5);
   the indexer `paidCount` is 5 (v2 only).
+
+## Demo-005 paid live + demo-006 rotation (1 Dec 2026, funding executor)
+
+demo-005 was paid live from the VM Chrome machine with the real wallet
+via **QoreX** — the funding executor's step (d), proving the
+MetaMask-import pay path: a fresh BIP39 phrase imported into MetaMask
+first, then into QoreX as Wallet 2, paid the hero fixture:
+
+- Pay tx: `0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903`
+  status=1, block **11108747**, nonce 2, gasUsed 616,454, value 0.01 QOR.
+  `Paid` event emitted (invoiceHash
+  `0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781`,
+  merchant `0x205efa6971f1fcb6403a65edc1f6cafb9bcb826f`, payer
+  `0x627306090abab3a6e1400e9345bc60c78a8bef57`, amount 0.01 QOR);
+  `paid(digest)` true afterwards. Explorer:
+  https://explore.qore.network/tx/0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903
+- Fixture rotated immediately after the pay (`script/gen_demo_fixture.mjs
+  demo-006`): order `demo-006`, nonce 2212181670, expiry block 13109113,
+  digest `0xedef466c58b7a2ef87c12494a8474fd4422b0e0d290e07dbbc7971c6141dc404`,
+  `Checkout.verify` valid=true, `paid(digest)` false at generation
+  (head 11109113). demo-006 is the current hero fixture; demo-005 now
+  reads as paid/receipt. Genuine pays total **10** (v1 x4 + v2 x6);
+  the indexer `paidCount` is 6 (v2 only).
+- demo-006 was also published to the live invoice server (POST /invoices,
+  HTTP 201, `keySource: "chain"`): id `edef466c58b7a2ef`,
+  https://tillmark-invoice-server.onrender.com/i/edef466c58b7a2ef —
+  GET returns the envelope and `/api/invoices/edef466c58b7a2ef/status`
+  reports `paid: false`. The server runs on ephemeral disk until the
+  Render Postgres DB lands (its store was empty at publish time —
+  `invoices: 0`, restarted 1 Dec 21:18 UTC); the canonical copy of the
+  fixture is the signed data in `apps/web/src/lib/signatureFixture.json`
+  in the repo, re-publishable with the same POST if the server restarts
+  and loses it.
 - Deploy tx: `0x0fea711f1870ad42eec905acfca875a6932fb020ffd8c36a8ec236a85f8ab17c`
 - Deploy block: 10954801
 - Deploy gas limit: 3245511 — receipt gasUsed: 2704593 (receipt gasUsed is floored at 50% of the gas limit on Diana; see probes)
@@ -470,3 +503,10 @@ Update — demo-004 live pay (30 Nov 2026): demo-004 was paid live
 **9** (v1 x4 + v2 x5; the indexer `paidCount` is 5). demo-004 is now
 historic-paid; the current unpaid hero fixture is demo-005 (digest
 `0x4688a70d…`, `paid()` false, verified live 30 Nov 2026).
+
+Update — demo-005 live pay (1 Dec 2026): demo-005 was paid live
+(tx `0xff3a3957…`, block 11108747, `Paid` event invoiceHash
+`0x4688a70d…`, `paid(digest)` true afterwards), so genuine pays total
+**10** (v1 x4 + v2 x6; the indexer `paidCount` is 6). demo-005 is now
+historic-paid; the current unpaid hero fixture is demo-006 (digest
+`0xedef466c…`, `paid()` false, verified live 1 Dec 2026).

@@ -12,6 +12,11 @@
  * digest) = false; demo merchant key registered + PoP-proven
  * (pqcKeyStatus), but NOT in the v2 merchants() registry (registry
  * membership is optional for pay()).
+ *
+ * Update 1 Dec 2026: demo-005 was paid live (tx 0xff3a3957…, block
+ * 11108747) — paid(demo-005 digest) = true now; the hero fixture is
+ * demo-006, paid(demo-006 digest) = false (verified on chain at
+ * generation, head 11109113; indexer paidCount 6 v2).
  */
 import {
   CONTRACT_ADDRESS,

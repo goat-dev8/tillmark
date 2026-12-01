@@ -1,6 +1,6 @@
 // Regenerate the demo invoice fixture with the live test merchant key.
 // Usage: node script/gen_demo_fixture.mjs [orderId]
-//   orderId defaults to "demo-005".
+//   orderId defaults to "demo-006".
 // The merchant mnemonic comes from ~/workspace/user/files/env.txt
 // (TILLMARK_MERCHANT_MNEMONIC) and is NEVER printed, logged, or written
 // anywhere. The signature is over the PREFIXED bytes
@@ -10,8 +10,11 @@
 // written to apps/web/src/lib/signatureFixture.json.
 // The old fixtures (demo-001, demo-002, demo-003, demo-004) were all paid
 // live on 29–30 Nov 2026 (demo-004: tx 0x2c42bb7d…, block 11010821),
+// and demo-005 was paid live 1 Dec 2026 (tx 0xff3a3957…, block 11108747),
 // so judges need a fresh unpaid one; a paid fixture can never demonstrate
-// a genuine pay. demo-005 is the current fixture (generated 30 Nov 2026).
+// a genuine pay. demo-005 is paid now (1 Dec 2026, tx 0xff3a3957…,
+// block 11108747 — the funding executor's MetaMask-import proof pay),
+// so demo-006 is the current fixture (generated 1 Dec 2026).
 import { ethers } from 'ethers';
 import fs from 'fs';
 import { randomInt } from 'node:crypto';
@@ -33,7 +36,7 @@ const merchantAddr = qs.addressFromPublicKey(merchantClassical.publicKey, 'eth_s
 const merchant = qs.deriveCanonicalPqKey({ mnemonic: merchantMnemonic, address: merchantAddr.bech32 });
 const MERCHANT = merchantAddr.hex.toLowerCase();
 
-const orderId = process.argv[2] ?? 'demo-005';
+const orderId = process.argv[2] ?? 'demo-006';
 const block = await provider.getBlockNumber();
 const AMOUNT = '10000000000000000'; // 0.01 QOR
 const expiryBlock = block + 2_000_000;

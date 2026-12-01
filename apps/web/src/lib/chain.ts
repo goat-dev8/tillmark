@@ -411,11 +411,14 @@ export const DEMO_PUBLIC_KEY_HEX = fixture.publicKeyHex;
 
 /** demo-004 — the previous hero fixture, paid live 30 Nov 2026
  *  (tx 0x2c42bb7d…, block 11010821, Paid event, gasUsed 617,126).
- *  It is history now: the hero fixture is demo-005. The verifier
+ *  It is history now. demo-005 followed it and was paid live 1 Dec 2026
+ *  (tx 0xff3a3957…, block 11108747, Paid event, gasUsed 616,454);
+ *  the hero fixture is now demo-006. The verifier
  *  (/check) recognises demo-004's digest and its payment tx and reads
  *  paid() live for its digest, and /check lists its receipt.
  *  Digest verified live against the v2 contract 30 Nov 2026:
- *  paid(0xfe6da572…) = true, paid(demo-005 digest) = false. */
+ *  paid(0xfe6da572…) = true, paid(demo-005 digest) = true,
+ *  paid(demo-006 digest) = false. */
 export const DEMO_004_DIGEST = '0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138';
 export const DEMO_004_TX = '0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d';
 export const DEMO_004_BLOCK = 11010821;

@@ -10,11 +10,11 @@
 // and update the README table to the new .webp paths.
 // Live gates (logged per shot, LIVE_OK / LIVE_FAIL):
 //   hero:    "live from Diana RPC" + a current Diana block number.
-//   pay:     below-the-fold strip reads paid() live for demo-005 (unpaid),
+//   pay:     below-the-fold strip reads paid() live for demo-006 (unpaid),
 //            and the receipt itself shows Status Unpaid, 0.01 QOR.
 //   check:   demo digest paid-state read live from the chain
-//            (demo-005 is unpaid -> "Unpaid on chain.").
-//   judges:  demo-005 fixture + deployed contract address on the page.
+//            (demo-006 is unpaid -> "Unpaid on chain.").
+//   judges:  demo-006 fixture + deployed contract address on the page.
 //   app:     merchant page loads with a live Diana block read.
 // NOTE (30 Nov 2026): the live /app at capture was still the pre-tabs build
 // (sidebar layout, no tab bar) — the app tile shows it as live. If the tabbed
@@ -64,7 +64,7 @@ function gate(name, ok, detail) {
   await page.close();
 }
 
-// 2. pay — demo-005 receipt article, tight element crop
+// 2. pay — demo-006 receipt article, tight element crop
 {
   const page = await newPage();
   await goto(page, '/pay/demo');
@@ -76,13 +76,13 @@ function gate(name, ok, detail) {
     const at = art ? art.textContent.replace(/\s+/g, ' ') : '';
     return {
       paidFalse: t.includes('paid() is false'),
-      digest: (t.match(/0x4688a7[0-9a-f…]+/i) || [null])[0],
+      digest: (t.match(/0xedef46[0-9a-f…]+/i) || [null])[0],
       statusUnpaid: at.includes('StatusUnpaid'),
       amount: at.includes('0.01 QOR'),
       order: (at.match(/Order0x[0-9a-f…]+/i) || [null])[0],
     };
   });
-  gate('tile-pay demo-005 unpaid live', p.paidFalse && p.statusUnpaid && p.amount, JSON.stringify(p));
+  gate('tile-pay demo-006 unpaid live', p.paidFalse && p.statusUnpaid && p.amount, JSON.stringify(p));
   await page.locator('article').first().screenshot({ path: OUT + 'tile-pay.png' });
   await page.close();
 }
@@ -100,7 +100,7 @@ function gate(name, ok, detail) {
   await page.waitForTimeout(2500);
   const p = await page.evaluate(() => {
     const t = document.body.textContent || '';
-    return { has2df: t.includes('2df33274'), has2c42: t.includes('2c42bb7d'), pays5: t.includes('5 pays'), refusals18: t.includes('18 refusals') };
+    return { has2df: t.includes('2df33274'), has2c42: t.includes('2c42bb7d'), pays6: t.includes('6 pays'), refusals18: t.includes('18 refusals') };
   });
   console.log('  check receipts list state:', JSON.stringify(p));
   await page.screenshot({ path: OUT + 'tile-check.png', fullPage: false });
@@ -125,9 +125,9 @@ function gate(name, ok, detail) {
   await page.waitForTimeout(6000);
   const p = await page.evaluate(() => {
     const t = document.body.textContent || '';
-    return { demo005: t.includes('demo-005'), contract: t.includes('0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e'), h1: t.includes('verify in sixty seconds') };
+    return { demo006: t.includes('demo-006'), contract: t.includes('0x52c2aEa7F7EF598801f27D8b2F2fFEFff9F5664e'), h1: t.includes('verify in sixty seconds') };
   });
-  gate('tile-judges chain facts', p.demo005 && p.contract && p.h1, JSON.stringify(p));
+  gate('tile-judges chain facts', p.demo006 && p.contract && p.h1, JSON.stringify(p));
   await page.screenshot({ path: OUT + 'tile-judges.png', fullPage: false });
   await page.close();
 }
