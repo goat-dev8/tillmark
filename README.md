@@ -251,7 +251,7 @@ came out.
 | Suite | Command | Result |
 |---|---|---|
 | Forge (contract, mock PQC precompiles) | `forge test` | **44/44 passed** |
-| Web (vitest) | `cd apps/web && npm run test` | **135/135 passed** (9 files) |
+| Web (vitest) | `cd apps/web && npm run test` | **137/137 passed** (9 files) |
 | Shared | `cd packages/shared && npm test` | **37/37 passed** |
 | Invoice server | `cd packages/server && npm test` | **14/14 passed** |
 | Indexer | `cd packages/indexer && npm test` | **6/6 passed** |
