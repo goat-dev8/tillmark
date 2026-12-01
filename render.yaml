@@ -6,7 +6,7 @@ services:
     name: tillmark-invoice-server
     env: docker
     dockerfilePath: ./packages/server/Dockerfile
-    plan: free
+    plan: starter
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -58,7 +58,7 @@ services:
     env: node
     buildCommand: npm ci --include=dev && npm run build --workspace=@tillmark/shared && npm run build --workspace=@tillmark/indexer
     startCommand: node packages/indexer/dist/index.js
-    plan: free
+    plan: starter
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
