@@ -66,7 +66,9 @@ async function getJson(url, timeoutMs = 30000) {
   return res.json();
 }
 async function getOk(url, timeoutMs = 30000) {
-  const res = await fetch(url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
+  // YouTube (and some hosts) refuse fetches with no User-Agent; send a browser
+  // one so the check models what a reader's browser sees.
+  const res = await fetch(url, { method: 'GET', redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }, signal: AbortSignal.timeout(timeoutMs) });
   return res.status;
 }
 

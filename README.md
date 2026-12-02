@@ -1,6 +1,23 @@
-[![Watch the demo (1:56, 1080p)](docs/cover.webp)](docs/demo.mp4)
+[![Watch the demo (1:56, 1080p)](docs/cover.webp)](https://raw.githubusercontent.com/goat-dev8/tillmark/master/docs/demo.mp4)
 
-**Watch the demo (1:56, 1080p)** — click the cover to play the full real flow filmed live on the testnet site: the hero invoice, the pay, the tamper refusal, the on-chain receipt. No YouTube, no download.
+**Watch the demo (1:56, 1080p)** — click the cover to play the full real flow filmed live on the testnet site: the hero invoice, the pay, the tamper refusal, the on-chain receipt — the original 1080p file, no download needed.
+
+[Full quality — original 1080p mp4](https://raw.githubusercontent.com/goat-dev8/tillmark/master/docs/demo.mp4)
+
+<p align="center">
+  <a href="https://build.qorechain.io/p/tillmark"><img alt="Built on QoreChain" src="https://build.qorechain.io/badge/tillmark.svg"></a>
+  <a href="https://github.com/goat-dev8/tillmark/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/goat-dev8/tillmark/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-0b6b4b"></a>
+  <a href="https://www.youtube.com/watch?v=VSj2N5QMbmg"><img alt="Demo film on YouTube" src="https://img.shields.io/badge/YouTube-demo%20film-red"></a>
+  <a href="#tests--forge--web-re-run-2-dec-2026"><img alt="Tests: 291 passing" src="https://img.shields.io/badge/tests-291%20passing-2FA46A"></a>
+</p>
+
+<p align="center">
+  <a href="https://build.qorechain.io/p/tillmark"><b>Project page</b></a> ·
+  <a href="https://tillmark.vercel.app">Live app</a> ·
+  <a href="https://www.youtube.com/watch?v=VSj2N5QMbmg">Demo film</a> ·
+  <a href="https://github.com/goat-dev8/tillmark">Repo</a>
+</p>
 
 # Tillmark — Pay only the signed invoice.
 
@@ -33,6 +50,21 @@
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
 > **Rule: any deploy or fix updates this README in the same commit.**
+
+## Contents
+
+- [How it works](#how-it-works)
+- [The post-quantum part, precisely](#the-post-quantum-part-precisely)
+- [Proof — deployment](#proof--deployment)
+- [Proof — genuine pays: 10](#proof--genuine-pays-10)
+- [Proof — refusals: 18](#proof--refusals-18)
+- [QCAI Stage 1 — 75/100 MEDIUM](#qcai-stage-1--75100-medium)
+- [Tests — Forge + web re-run 2 Dec 2026](#tests--forge--web-re-run-2-dec-2026)
+- [Honesty — what is live, recorded, or a demo](#honesty--what-is-live-recorded-or-a-demo)
+- [Threat model](#threat-model)
+- [Screenshots](#screenshots)
+- [Run it yourself](#run-it-yourself)
+- [Repo map](#repo-map)
 
 ## How it works
 
@@ -169,7 +201,7 @@ Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
 
 | Source | Paid | Refused | Signed | When |
 |---|---|---|---|---|
-| **Live total** (chain + indexer) | **10** | **18** | **10** | 2 Dec 2026 — indexer `paidCount: 6` (v2), `lastScannedBlock` 11127942; 4 v1 pays + 6 v2 pays |
+| **Live total** (chain + indexer) | **10** | **18** | **10** | 2 Dec 2026 — indexer `paidCount: 6` (v2), `lastScannedBlock` 11130607; 4 v1 pays + 6 v2 pays |
 | Dated snapshot (`apps/web/public/snapshot.json`) | 9 | 18 | 9 | 1 Dec 2026 17:40 UTC — 4 v1 + 5 v2 in `paid_txs` |
 
 The 10th pay is demo-005 (tx `0xff3a3957…`, block 11108747, 1 Dec 2026) — it post-dates the snapshot, so the snapshot still records 9. It is in the table above and in the indexer's `/api/paid`. All 10 payers and merchants are team test runs (demo merchant + demo payer), **not outside users**. The landing page reads the live indexer count when it answers fresh and falls back to the snapshot otherwise.
@@ -232,14 +264,14 @@ chain revert (the broadcast still costs gas).
 
 ## Tests — Forge + web re-run 2 Dec 2026
 
-Forge and web were re-run 2 Dec 2026 (**44/44**, **137/137**); the other suites below are from the 30 Nov 2026 re-run — the code is frozen since then (only a docs-only cover commit after), so those counts still stand. Every suite was executed by hand, not copied from an earlier report.
+Forge, web and the invoice server were re-run 2 Dec 2026 (**44/44**, **137/137**, server **18 passed, 1 skipped**); the other suites below are from the 30 Nov 2026 re-run — the code is frozen since then (only a docs-only cover commit after), so those counts still stand. Every suite was executed by hand, not copied from an earlier report.
 
 | Suite | Command | Result |
 |---|---|---|
 | Forge (contract, mock PQC precompiles) | `forge test` | **44/44 passed** |
 | Web (vitest) | `cd apps/web && npm run test` | **137/137 passed** (9 files) |
 | Shared | `cd packages/shared && npm test` | **37/37 passed** |
-| Invoice server | `cd packages/server && npm test` | **14/14 passed** |
+| Invoice server | `cd packages/server && npm test` | **18 passed, 1 skipped (19 total)** — the skip is the Postgres store suite (`describe.skipIf(!HAS_PG)`; no `DATABASE_URL` on the VM, backend: disk) |
 | Indexer | `cd packages/indexer && npm test` | **6/6 passed** |
 | Playwright e2e | `cd apps/web && npx playwright test tests/e2e.spec.ts` | **31/31 passed** |
 | Playwright merchant | `cd apps/web && npx playwright test tests/merchant.spec.ts` | **6/6 passed** |
@@ -261,7 +293,7 @@ check; the mocks only let the suite run off chain.
 | Claim | Status | Meaning |
 |---|---|---|
 | Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
-| Invoice server + indexer on Render | **LIVE** | `/health` checked 2 Dec 2026 ~06:59 EET: server `relayerConfigured: true`, `storeBackend: "postgres"`, checkout = v2 address; indexer `paidCount: 6`, `lastError: null`, `lastScannedBlock: 11127942`. |
+| Invoice server + indexer on Render | **LIVE** | `/health` checked 2 Dec 2026 ~06:59 EET: server `relayerConfigured: true`, `storeBackend: "postgres"`, checkout = v2 address; indexer `paidCount: 6`, `lastError: null`, `lastScannedBlock: 11130607` (re-read 2 Dec 2026 ~08:05 EET). |
 | Counts 10 paid / 18 refused / 10 signed | **LIVE + RECORDED** | Live total 2 Dec 2026 (indexer `paidCount: 6` v2 + 4 v1 pays); dated snapshot `apps/web/public/snapshot.json` (1 Dec 2026 17:40 UTC: 9 paid / 18 refused / 9 signed). Landing reads the indexer live when fresh, snapshot otherwise. |
 | demo-006 invoice | **UNPAID** | The current fixture in `apps/web/src/lib/signatureFixture.json` (order `demo-006`, digest `0xedef466c…`); `paid(digest)` is `false`, verified on chain at generation (head 11109113, 1 Dec 2026), `Checkout.verify` valid=true. demo-005 was paid live 1 Dec 2026 (tx `0xff3a3957…`, block 11108747); `paid(digest)` is now `true` for it. demo-004 was paid live 30 Nov 2026 (tx `0x2c42bb7d…`, block 11010821) and is history. |
 | demo-005 invoice | **PAID** | The previous fixture, paid live 1 Dec 2026 (tx `0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903`, block 11108747, `Paid`-event digest `0x4688a70d…`, payer `0x62730609…`, gasUsed 616,454); `paid(digest)` is now `true`. It was paid by the funding executor's MetaMask-import proof run — the pay that proved an imported MetaMask-origin account can send EVM txs via QoreX. History, not the current demo. |
