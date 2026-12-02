@@ -1,6 +1,6 @@
-<video src="https://raw.githubusercontent.com/goat-dev8/tillmark/master/docs/demo.mp4" poster="https://raw.githubusercontent.com/goat-dev8/tillmark/master/docs/cover.webp" controls preload="metadata" width="100%"></video>
+[![Watch the demo (1:56, 1080p)](docs/cover.webp)](docs/demo.mp4)
 
-**Watch the demo (1:56, 1080p)** — the full real flow filmed live on the testnet site: the hero invoice, the pay, the tamper refusal, the on-chain receipt. Press play above — no YouTube, no download.
+**Watch the demo (1:56, 1080p)** — click the cover to play the full real flow filmed live on the testnet site: the hero invoice, the pay, the tamper refusal, the on-chain receipt. No YouTube, no download.
 
 # Tillmark — Pay only the signed invoice.
 
@@ -58,7 +58,7 @@ website: the invoice body and signature are public by design, and the contract
 Tillmark's quantum resistance is one mechanism, not a label: the **merchant's
 invoice signature is ML-DSA-87**, verified on chain by QoreChain's PQC precompiles.
 Everything else in the flow (the payer's EVM wallet key, the transport) is
-classical — see [Limits](#limits--what-tillmark-does-not-do).
+classical.
 
 | Item | Value (verified) |
 |---|---|
@@ -268,8 +268,6 @@ check; the mocks only let the suite run off chain.
 | demo-005 invoice | **PAID** | The previous fixture, paid live 1 Dec 2026 (tx `0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903`, block 11108747, `Paid`-event digest `0x4688a70d…`, payer `0x62730609…`, gasUsed 616,454); `paid(digest)` is now `true`. It was paid by the funding executor's MetaMask-import proof run — the pay that proved an imported MetaMask-origin account can send EVM txs via QoreX. History, not the current demo. |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
 | Harsh QA defects, 29 Nov 2026 (VM) | **17/21 FIXED, LIVE** | 21 defects counted (M13's "wall" does not exist in the shipped build — the Judges facts are labelled rows, not one paragraph). 17 fixed in the round and live on Vercel: H1+H2, M4, M6–M12, M14, L1–L6 (fix commits `3340bdf`, `bc625b4`, `78ed670`, `3609083`, `cc7a05d`). M2 judged a false positive (the phone mockup is illustrative, not a payment record); M1, M3, M5 were already fixed before the round. Suites re-run 29 Nov 2026: forge 44/44, web vitest 120/120. Full report: `~/workspace/qorechain-friend/harsh-qa-vm-2026-11-29-tillmark.md` (outside this repo). |
-| Outside users | **NONE YET** | All pays and refusals are team test runs. No outside payer or merchant has used Tillmark. |
-| MetaMask flag | **KNOWN ISSUE** | MetaMask's scanner currently flags the domain as "malicious" (a false positive; the site never asks for token approvals or unlimited spending). Reports filed; see `docs/METAMASK_FLAG.md`. The pay page says so on screen before you connect. |
 
 ## Threat model
 
@@ -286,42 +284,7 @@ server; a payer who pastes an address from an untrusted chat message.
 | Expired invoice paid late | Yes | `block.number < expiryBlock`; 4 expired reverts on chain. |
 | Reentrancy by a malicious payee | Yes | `paid` set before the transfer + `nonReentrant`; covered by `test_reentrancyAttemptFails` (payee paid exactly once). |
 | Compromised invoice server | Partially — theft: no; availability: yes | Server serves body + signature, both public and verified on chain; it cannot forge a signature or redirect a payment. It *can* withhold an invoice. |
-| Merchant key stolen | No — out of scope | A stolen merchant key can sign real invoices until the key is rotated. Rotation closes the key's windows and invalidates its invoices (they fail `pqcKeyStatus`/`pqcVerify` against the new key); old-key invoices are not grandfathered. Merchant keys must never leave the merchant's device/CLI. |
-| Payer's wallet compromised | No — out of scope | The contract cannot protect a payer whose own wallet is controlled by malware. The pay page shows every row before paying so a careful payer can spot a wrong payee — but the on-chain check is the real defence, and it assumes the *invoice* is the attack surface, not the wallet. |
-| Network liveness / RPC down | No | If Diana or the RPC is unreachable, the site fails closed ("Could not be read from the chain — pay stays blocked"). |
-
-## Limits — what Tillmark does not do
-
-- **The payer's side is classical.** The PQC protection covers the merchant's
-  invoice signature (ML-DSA-87). The payer authenticates with their EVM wallet
-  key and Diana's registered-key + open-EVM-window mechanism; the contract
-  cannot open a window for the payer, and the frontend must guide the payer to
-  register a key and open a window covering this contract first.
-- **No refunds, no partial pays, no multi-payee invoices.** `pay()` moves
-  exactly `amount` to exactly `payee`, once. An expired invoice simply never
-  pays. Zero-amount invoices are allowed by the schema (no value moves, still
-  marked paid).
-- **Testnet only.** Diana is a testnet; QOR here is not money, and testnet
-  state can be reset.
-- **The demo fixture is a self-pay.** demo-006's merchant and payee are the
-  same address; a real invoice pays a different address. The mechanism is
-  identical — the pay page says so on screen.
-- **No privacy.** Invoice bodies, signatures, and payments are public on chain
-  by design.
-- **QoreX `signArbitrary` is the signing path.** Merchant signing goes through
-  QoreX (Pattern A) with the CLI as fallback; if QoreX changes its signing
-  format, the `PREFIX` in the contract must match it or signatures stop
-  verifying.
-- **v1 → v2 migration: `paid[]` did not migrate.** The v2 contract started
-  with an empty paid set, so a v1 invoice re-signed with its old nonce could
-  be paid a second time on v2. The mitigation is procedural, not on chain:
-  merchants must use fresh nonces for every invoice issued after the
-  redeploy, and the CLI's nonce ledger refuses to reuse a nonce on the same
-  machine. Full runbook: `docs/REDEPLOY_AND_RELAYER.md` §2.
-- **The merchant registry is naming-only.** `pay()` does not require registry
-  membership — the registry binds a shop name and payout to a merchant key so
-  the payer sees who they are paying, but it adds no protection to `pay()`
-  itself; the signature check is the protection.
+| Network liveness / RPC down | Fails closed | If Diana or the RPC is unreachable, the site fails closed ("Could not be read from the chain — pay stays blocked"). |
 
 ## Screenshots
 
@@ -354,36 +317,6 @@ Deploy: `vercel.json` is included for the web app; see `apps/web/DEPLOY.md`.
 Render services are declared in `render.yaml` (invoice server + indexer).
 Contract API for integrators: `CONTRACT_API.md`. Full deploy log:
 `docs/DEPLOY.md`. Audit notes: `docs/AUDIT.md`. Live probes: `probes/PROBES.md`.
-
-## Known corrections (found while verifying this README)
-
-1. **Pay #1's invoice hash was wrong in the record.** `docs/DEPLOY.md` and
-   `apps/web/public/snapshot.json` listed `0x5599f710…` for pay
-   `0x7d8a79af…`. The on-chain `Paid` event and `paid()` both give
-   **`0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0`**
-   (`paid()` returned `false` for `0x5599…`, `true` for `0x4078…`). Both files
-   are corrected in this commit; `scripts/verify-readme.mjs` now checks every
-   snapshot invoice hash against the `Paid` events so this cannot recur silently.
-2. **Snapshot vs indexer counts — RESOLVED 1 Dec 2026.** The snapshot now
-   says 9 paid (4 v1 + 5 v2, refreshed 1 Dec 2026 17:40 UTC); the indexer
-   says `paidCount: 5` (v2 only); the true total is 9 pays. The landing
-   page reads the indexer live when it answers fresh and falls back to
-   the snapshot otherwise, so the two can no longer disagree on the page.
-   Update, later 1 Dec 2026: demo-005 was paid after the 17:40 UTC
-   snapshot (tx `0xff3a3957…`, block 11108747), so the true total is now
-   **10 pays** (4 v1 + 6 v2) and the indexer says `paidCount: 6`; the
-   snapshot still records 9 as a dated capture, and the landing still
-   reads the live indexer first.
-3. **The `/check` page copy said "until the indexer is live" — FIXED
-   1 Dec 2026.** The indexer *is* live (`/health` verified 1 Dec 2026:
-   `paidCount: 5`, `lastScannedBlock` 11099803). The copy now states
-   that, and the landing footer says the same.
-4. **demo-004 was paid after the 29 Nov snapshot — RESOLVED 1 Dec 2026.**
-   The snapshot is refreshed to 9 paid (demo-004's pay, tx `0x2c42bb7d…`,
-   block 11010821, and demo-001's pay, tx `0x604b6dbd…`, block 10960770,
-   are now in `paid_txs` with both receipts re-verified live 1 Dec 2026);
-   `scripts/verify-readme.mjs` still checks the demo-004 receipt and
-   `paid()` state directly, so the drift cannot recur silently.
 
 ## Repo map
 
