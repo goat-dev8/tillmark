@@ -139,27 +139,31 @@ Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
 
 | # | Invoice | Tx | Block | Contract | `Paid` event invoiceHash |
 |---|---|---|---|---|---|
-| 1 | (v1 run 1) | [`0x7d8a79af…`](https://explore.qore.network/tx/0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239) | 10940837 | v1 | `0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0` |
-| 2 | (v1 run 2) | [`0x99b1b7ba…`](https://explore.qore.network/tx/0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1) | 10940869 | v1 | `0x905f8c4eaf6c2fc38edbc97149b52a85bd62ce5cf02a0b3252640a4d2090058a` |
-| 3 | (v1 run 3) | [`0xfb22ad17…`](https://explore.qore.network/tx/0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655) | 10943163 | v1 | `0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1` |
-| 4 | (v1 run 4) | [`0x56059b10…`](https://explore.qore.network/tx/0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db) | 10947271 | v1 | `0x171291dc011b6309427841a7be6cba0d05924696106f379b31f923aad808d670` |
-| 5 | (v2 run 1) | [`0xc66d90a0…`](https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267) | 10954820 | v2 | `0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0` |
-| 6 | demo-001 | [`0x604b6dbd…`](https://explore.qore.network/tx/0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e) | 10960770 | v2 | `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e` |
-| 7 | demo-002 | [`0xe3e6689c…`](https://explore.qore.network/tx/0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a) | 10964508 | v2 | `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635` |
-| 8 | demo-003 | [`0x2df33274…`](https://explore.qore.network/tx/0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9) | 10988242 | v2 | `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6` |
-| 9 | demo-004 | [`0x2c42bb7d…`](https://explore.qore.network/tx/0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d) | 11010821 | v2 | `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138` |
-| 10 | demo-005 | [`0xff3a3957…`](https://explore.qore.network/tx/0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903) | 11108747 | v2 | `0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781` |
+| 1 | (v1 run 1) | [`0x7d8a79af…`](https://explore.qore.network/tx/0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239) | 10940837 | v1 | `0x407867f299…` |
+| 2 | (v1 run 2) | [`0x99b1b7ba…`](https://explore.qore.network/tx/0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1) | 10940869 | v1 | `0x905f8c4eaf…` |
+| 3 | (v1 run 3) | [`0xfb22ad17…`](https://explore.qore.network/tx/0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655) | 10943163 | v1 | `0xf50b100e4f…` |
+| 4 | (v1 run 4) | [`0x56059b10…`](https://explore.qore.network/tx/0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db) | 10947271 | v1 | `0x171291dc01…` |
+| 5 | (v2 run 1) | [`0xc66d90a0…`](https://explore.qore.network/tx/0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267) | 10954820 | v2 | `0x942ebc2cb7…` |
+| 6 | demo-001 | [`0x604b6dbd…`](https://explore.qore.network/tx/0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e) | 10960770 | v2 | `0x8dc0ffd431…` |
+| 7 | demo-002 | [`0xe3e6689c…`](https://explore.qore.network/tx/0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a) | 10964508 | v2 | `0xa6e9d42fbe…` |
+| 8 | demo-003 | [`0x2df33274…`](https://explore.qore.network/tx/0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9) | 10988242 | v2 | `0x8096087d07…` |
+| 9 | demo-004 | [`0x2c42bb7d…`](https://explore.qore.network/tx/0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d) | 11010821 | v2 | `0xfe6da5727f…` |
+| 10 | demo-005 | [`0xff3a3957…`](https://explore.qore.network/tx/0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903) | 11108747 | v2 | `0x4688a70dfe…` |
 
-Full hashes: `0x7d8a79afc9fc7e89a59af5709efd7cfafea6aa97321eb31104c67cb36088b239`,
-`0x99b1b7bae13c1ba433f52c05c74f321f8aa399193e2e3393b7383aa55ae15aa1`,
-`0xfb22ad17d89329af8ddc49fca5ee3a11315d64c36b3a1481cfe8b52836f01655`,
-`0x56059b109452df926be48c3d696852dc1435ee531dffa1cefd31237ac6f7e3db`,
-`0xc66d90a035076a4b092a260879a6d846a71b5a01d9e7f96014e0c4f585319267`,
-`0x604b6dbd5e6ea65dd255d5c250758cee3f4e24de4e11d67bd6b035cd0ccdd00e`,
-`0xe3e6689c0a70e40bd480982a22c3cbb101866681c872d7e0776601c6de266e4a`,
-`0x2df332747fc085665c61259ea2e9da9aebef040c232972aeeb24d72f1d5b7af9`,
-`0x2c42bb7df15cbb023f1ae1e88a6b7b72f359dd79ecb559b32e911ea9459e4b7d`,
-`0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903`.
+<details>
+<summary>Full invoice hashes (10 pays)</summary>
+
+1. `0x407867f299d93d77bd90a003de2b013239970a638d7716d61a36f870141bb2e0`
+2. `0x905f8c4eaf6c2fc38edbc97149b52a85bd62ce5cf02a0b3252640a4d2090058a`
+3. `0xf50b100e4f1f3f7f67516d1412d67c4f98e584cc87cbda7e7df9bdc21e643ee1`
+4. `0x171291dc011b6309427841a7be6cba0d05924696106f379b31f923aad808d670`
+5. `0x942ebc2cb7a62b341545b090945f68c1b680a461453ce8e7da1b153df6722cf0`
+6. `0x8dc0ffd431da630230c71ab5adb3a863356fbcb2ca667be9964b06863e1bce1e`
+7. `0xa6e9d42fbeca239f01a94f7a0f76921c74ba530c24376fbce7424b2581afb635`
+8. `0x8096087d0785eadcbe7ca32e7687b3186e4c6795d40e9240a811f0b5403ce6f6`
+9. `0xfe6da5727fd7258a14f316818b28a05a84cda1c0da04b27d0aee8c72f44ab138`
+10. `0x4688a70dfed64bc84fa290f6b567983152651d1881d4429dc0780646d0ee5781`
+</details>
 
 **Counts, stated exactly** — live total vs dated snapshot:
 
@@ -204,11 +208,6 @@ demo-002 all reverted with `BadMerchantSignature`.
 | Tampered invoice body (demo-002) | [`0x37854d82…`](https://explore.qore.network/tx/0x37854d82abf85df00dc6b3a73aa1918bef8e1600f37b692dfb3b3f7031d1b1b3) | 10965631 | v2 |
 | Tampered invoice body, re-run (demo-002) | [`0x8ca24062…`](https://explore.qore.network/tx/0x8ca240626563a13fa6b09bb3a9240a88a1d4489b8d73fc1d5e6023a39c79df9a) | 10966891 | v2 |
 
-Full hashes for the four named v2 attacks:
-`0x88d1cc813518b44b682e65e6e110aaad3dd9f8b69ddc07625b4b415eebf12a1b`,
-`0x6efb4003870b6804e2ce190a1a6a39189d5c4bd38fd84aa940a3a6152b0de492`,
-`0xcd88f8b51022450fb51589f6d46e847d5bb38422568b829ac3df25451b171ac8`,
-`0x9e306615049a0c3d17b6b90756015e3490b86e20aa8ebd463cabe946a2065d28`.
 Try it yourself without a wallet: `/pay/demo` → **DEMO malware: swap the payee**
 shows the refusal on screen; with a wallet you can broadcast it and watch the
 chain revert (the broadcast still costs gas).
@@ -224,12 +223,12 @@ chain revert (the broadcast still costs gas).
 
 | ID | Severity | Finding | Verdict + evidence |
 |---|---|---|---|
-| ETH-001 | HIGH | "Potential Reentrancy Vulnerability" — simple `_locked` guard, no cross-function protection | **False positive.** `pay()` carries `nonReentrant` with a contract-wide `_locked` (the OpenZeppelin pattern, hand-rolled, no dependency) and marks `paid[invoiceHash] = true` **before** the external call (checks-effects-interactions). The only external call in the whole contract is the final transfer in `pay()`; the only other state-changing function, `registerMerchant`, makes no external calls at all (only `staticcall`s to the precompiles, which cannot reenter). There is no reentrancy vector, cross-function or otherwise. |
-| ETH-004 | HIGH | "Unchecked Return Value from External Call" — transfer does not check the return value | **Factually wrong.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked and the transaction reverts if the transfer fails. |
-| ETH-002 | MEDIUM | "Missing Access Control" — `registerMerchant` callable by anyone | **By design (documented in the contract).** The `@dev` comment states it: "Anyone may submit (typically the relayer, from a funded account, paying the gas): the signature can only come from the merchant's key, so a submitter can censor but never forge." Re-registration also requires a fresh merchant signature over the new name/payout. |
-| ETH-005 | MEDIUM | "Potential Front-Running Vulnerability" — `pay` can be front-run | **By design / no exploit.** `pay()` is permissionless: a front-runner pays the invoice with **their own funds** to the merchant-signed payee, and the victim's transaction then reverts ("invoice already paid"). Amount and payee are signed, `msg.value` must equal the amount — nothing can be stolen. The worst case is griefing that costs the attacker the full invoice amount. |
-| ETH-003 | LOW | "Potential Overflow in Invoice Parsing" — unchecked arithmetic in `_parseNumber` / `_parseDecimalString` | **False positive.** Solidity 0.8.24 has checked arithmetic by default and there is **no `unchecked` block anywhere in the file** (verified by grep). `value = value * 10 + digit` **reverts** on overflow (panic) and fails closed — it never wraps silently. |
-| ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **False positive.** The loops are bounded by the calldata length and the gas limit, and the caller pays the gas — an oversized string only makes the caller's own transaction run out of gas and revert. There is no victim and no DoS on anyone else. |
+| ETH-001 | HIGH | "Potential Reentrancy Vulnerability" — simple `_locked` guard, no cross-function protection | **False positive.** `pay()` carries `nonReentrant` (contract-wide `_locked`) and marks `paid[invoiceHash] = true` before the external call. The only external call is the final transfer; `registerMerchant` makes none. |
+| ETH-004 | HIGH | "Unchecked Return Value from External Call" — transfer does not check the return value | **Factually wrong.** The code is `(bool sent, ) = inv.payee.call{value: inv.amount}(""); require(sent, "transfer to payee failed");` — the return value **is** checked. |
+| ETH-002 | MEDIUM | "Missing Access Control" — `registerMerchant` callable by anyone | **By design.** The `@dev` comment states it: anyone may submit; the signature can only come from the merchant's key, so a submitter can censor but never forge. |
+| ETH-005 | MEDIUM | "Potential Front-Running Vulnerability" — `pay` can be front-run | **By design / no exploit.** A front-runner pays with their own funds to the merchant-signed payee; the victim's tx then reverts ("invoice already paid"). Nothing can be stolen. |
+| ETH-003 | LOW | "Potential Overflow in Invoice Parsing" — unchecked arithmetic in `_parseNumber` / `_parseDecimalString` | **False positive.** Solidity 0.8.24 has checked arithmetic and there is no `unchecked` block in the file (verified by grep). |
+| ETH-006 | LOW | "Unbounded Loop in String Parsing" — `_parseStringUnescaped` iterates the whole string | **False positive.** Loops are bounded by calldata length and gas; an oversized string only burns the caller's own gas. |
 
 ## Tests — Forge + web re-run 2 Dec 2026
 
