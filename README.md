@@ -45,7 +45,7 @@
 - **Identity:** cream paper ground `#F7F3E9`, till-green `#0B6B4B`, stamp-red `#B3261E`
   for refusals only. The long receipt is the brand. See `design/IDENTITY_BRIEF.md`.
 
-> **Last verified: 2 Dec 2026** (chain head 11,127,829 at verification time; tiles re-captured at block 11,127,907).
+> **Last verified: 2 Dec 2026** (chain head 11,147,076 at verification time; tiles re-captured at block 11,127,907).
 > Re-check everything with `node scripts/verify-readme.mjs` — it re-reads the
 > contract, every receipt, `paid()` state, the merchant key, both back ends and
 > every link in this file, and exits 1 if anything drifted.
@@ -201,7 +201,7 @@ Every genuine pay moved exactly 0.01 QOR, emitted one `Paid` event, and left
 
 | Source | Paid | Refused | Signed | When |
 |---|---|---|---|---|
-| **Live total** (chain + indexer) | **10** | **18** | **10** | 2 Dec 2026 — indexer `paidCount: 6` (v2), `lastScannedBlock` 11130607; 4 v1 pays + 6 v2 pays |
+| **Live total** (chain + indexer) | **10** | **18** | **10** | 2 Dec 2026 ~14:45 EET — indexer `paidCount: 6` (v2), `lastScannedBlock` 11147185; 4 v1 pays + 6 v2 pays |
 | Dated snapshot (`apps/web/public/snapshot.json`) | 9 | 18 | 9 | 1 Dec 2026 17:40 UTC — 4 v1 + 5 v2 in `paid_txs` |
 
 The 10th pay is demo-005 (tx `0xff3a3957…`, block 11108747, 1 Dec 2026) — it post-dates the snapshot, so the snapshot still records 9. It is in the table above and in the indexer's `/api/paid`. All 10 payers and merchants are team test runs (demo merchant + demo payer), **not outside users**. The landing page reads the live indexer count when it answers fresh and falls back to the snapshot otherwise.
@@ -293,8 +293,8 @@ check; the mocks only let the suite run off chain.
 | Claim | Status | Meaning |
 |---|---|---|
 | Contract on Diana, pays + refusals | **LIVE** | Re-checked from RPC receipts and `eth_call` for this README. |
-| Invoice server + indexer on Render | **LIVE** | `/health` checked 2 Dec 2026 ~06:59 EET: server `relayerConfigured: true`, `storeBackend: "postgres"`, checkout = v2 address; indexer `paidCount: 6`, `lastError: null`, `lastScannedBlock: 11130607` (re-read 2 Dec 2026 ~08:05 EET). |
-| Counts 10 paid / 18 refused / 10 signed | **LIVE + RECORDED** | Live total 2 Dec 2026 (indexer `paidCount: 6` v2 + 4 v1 pays); dated snapshot `apps/web/public/snapshot.json` (1 Dec 2026 17:40 UTC: 9 paid / 18 refused / 9 signed). Landing reads the indexer live when fresh, snapshot otherwise. |
+| Invoice server + indexer on Render | **LIVE** | `/health` checked 2 Dec 2026 ~06:59 EET: server `relayerConfigured: true`, `storeBackend: "postgres"`, checkout = v2 address; indexer `paidCount: 6`, `lastError: null`, `lastScannedBlock: 11147185` (re-read 2 Dec 2026 ~14:45 EET). |
+| Counts 10 paid / 18 refused / 10 signed | **LIVE + RECORDED** | Live total 2 Dec 2026 ~14:45 EET (indexer `paidCount: 6` v2 + 4 v1 pays); dated snapshot `apps/web/public/snapshot.json` (1 Dec 2026 17:40 UTC: 9 paid / 18 refused / 9 signed). Landing reads the indexer live when fresh, snapshot otherwise. |
 | demo-006 invoice | **UNPAID** | The current fixture in `apps/web/src/lib/signatureFixture.json` (order `demo-006`, digest `0xedef466c…`); `paid(digest)` is `false`, verified on chain at generation (head 11109113, 1 Dec 2026), `Checkout.verify` valid=true. demo-005 was paid live 1 Dec 2026 (tx `0xff3a3957…`, block 11108747); `paid(digest)` is now `true` for it. demo-004 was paid live 30 Nov 2026 (tx `0x2c42bb7d…`, block 11010821) and is history. |
 | demo-005 invoice | **PAID** | The previous fixture, paid live 1 Dec 2026 (tx `0xff3a3957638fc51ba9febaa339a1dbac2c1c0bbbb83f8eeb4fa10c3455c95903`, block 11108747, `Paid`-event digest `0x4688a70d…`, payer `0x62730609…`, gasUsed 616,454); `paid(digest)` is now `true`. It was paid by the funding executor's MetaMask-import proof run — the pay that proved an imported MetaMask-origin account can send EVM txs via QoreX. History, not the current demo. |
 | QCAI 75/100 | **RECORDED** | Dashboard report (signed-in page); full report JSON + PDF in `docs/audit/`, all 6 findings judged first-hand in `docs/AUDIT.md` — 0 real findings. |
